@@ -260,6 +260,25 @@ void removesDuplicateUrlsAcrossRounds() {
         assertTrue(results.get(0).getBreakdown().containsKey("cat"));
     }
 
+    @Test
+    void aSiteThatOnlyRepeatsTheQueryIsLeftOut() {
+        // WEAK 把 cat 講了 30 次,但沒有任何電影用語;GOOD 有 review
+        Map<String, String> pages = Map.of(
+                GOOD, "cat cat review movie film", WEAK, "cat ".repeat(30));
+
+        List<SearchResult> results = service(pages).search("cat");
+
+        assertTrue(results.stream().noneMatch(r -> r.getUrl().equals(WEAK)));
+        assertFalse(results.isEmpty());
+    }
+
+    @Test
+    void aShortPageWithoutFilmWordsIsStillListed() {
+        Map<String, String> pages = Map.of(GOOD, "cat cat review", WEAK, "cat cat");
+
+        assertTrue(service(pages).search("cat").stream().anyMatch(r -> r.getUrl().equals(WEAK)));
+    }
+
     /** 真實的 SearchService,只換掉搜尋引擎。確認搜尋引擎出問題時不會被當成「沒有結果」。 */
     private static SearchService serviceWith(GoogleQuery google) {
         return new SearchService(

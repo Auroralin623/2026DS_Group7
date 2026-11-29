@@ -156,6 +156,9 @@ trees = new ArrayList<>(merged.values());
     // 11. 同一個網站上標題完全相同的結果只留分數最高的一筆(同一篇文章的不同網址)
     trees = dropRepeatedTitlesOnSameSite(trees);
 
+    // 幾乎沒有電影用語的網站不列出(例如只是在談「友情」這個詞的百科條目)
+    trees = keepTreesAboutFilms(q, kws, trees);
+
     // 12. 將網站樹轉換成 SearchResult
     for (int i = 0; i < trees.size(); i++) {
 
@@ -175,6 +178,51 @@ trees = new ArrayList<>(merged.values());
     return results;
 }
 
+
+    /** 電影用語(keywords.csv 裡權重為正的字)至少要佔網站分數的這個比例,否則不列出。 */
+    static final double MIN_FILM_SHARE = 0.05;
+    /** 分數低於這個數字的網站不檢查(相當於使用者關鍵字出現不到 10 次)。 */
+    static final double MIN_SCORE_TO_CHECK_FILM_SHARE = 50.0;
+
+    /**
+     * 只留下分數裡有一定比例來自電影用語的網站,順序不變。
+     * 使用者關鍵字的權重最高,所以一頁只要把那個詞講很多次就能拿高分,即使它和電影無關。
+     * 實測中被擋掉的是百科的「友情(人類情感)」這類條目(電影用語佔 4%),電影清單多在 10% 以上。
+     * 使用者搜尋的字本身就是電影用語時(例如搜尋 review)無法區分,不套用。
+     */
+    protected List<WebTree> keepTreesAboutFilms(String q, KeywordList kws, List<WebTree> trees) {
+        java.util.Set<String> userTerms = new java.util.HashSet<>(KeywordList.userTerms(q));
+        java.util.Set<String> filmTerms = new java.util.HashSet<>();
+        for (Keyword keyword : kws.getList()) {
+            if (keyword.getWeight() > 0 && keyword.getWeight() < KeywordList.USER_WEIGHT) {
+                if (userTerms.contains(keyword.getName())) {
+                    return trees;
+                }
+                filmTerms.add(keyword.getName());
+            }
+        }
+        if (filmTerms.isEmpty()) {
+            return trees;
+        }
+        List<WebTree> kept = new ArrayList<>();
+        for (WebTree tree : trees) {
+            double total = 0.0;
+            double film = 0.0;
+            for (var entry : calculateBreakdown(tree, kws).entrySet()) {
+                if (entry.getValue() > 0) {
+                    total += entry.getValue();
+                    if (filmTerms.contains(entry.getKey())) {
+                        film += entry.getValue();
+                    }
+                }
+            }
+            // 分數很低的網站多半是內文抓不完整,排在最後面也不影響閱讀,不必排除
+            if (total < MIN_SCORE_TO_CHECK_FILM_SHARE || film / total >= MIN_FILM_SHARE) {
+                kept.add(tree);
+            }
+        }
+        return kept;
+    }
 
     /** 只留下根頁或任一子網頁至少出現一次使用者關鍵字的網站,順序不變。 */
     protected List<WebTree> keepTreesMentioning(String q, List<WebTree> trees) {

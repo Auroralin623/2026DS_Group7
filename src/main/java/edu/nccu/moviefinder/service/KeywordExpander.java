@@ -25,8 +25,8 @@ import org.springframework.stereotype.Service;
  * Expands a user's movie-related query and discovers useful terms from retrieved pages.
  *
  * Stage 1 uses a lightweight TF-IDF approach. It does not require an external NLP service
- * or an additional Maven dependency. The current tokenizer targets English words; a
- * Chinese word segmenter can be added later if Chinese keyword extraction is required.
+ * or an additional Maven dependency. English pages are split on word boundaries; for a
+ * query written in Chinese see deriveChineseKeywords, which works without a dictionary.
  */
 @Service
 public class KeywordExpander {
@@ -39,9 +39,18 @@ public class KeywordExpander {
     private static final double MAX_DERIVED_WEIGHT = KeywordList.USER_WEIGHT * 0.8;
 
     private final Set<String> stopwords;
+    /** The stopwords written in Chinese; checked by "contains" because Chinese has no word breaks. */
+    private final List<String> chineseStopwords;
 
     public KeywordExpander() {
         this.stopwords = loadStopwords();
+        List<String> chinese = new ArrayList<>();
+        for (String word : stopwords) {
+            if (HAN_CHARACTER.matcher(word).find()) {
+                chinese.add(word);
+            }
+        }
+        this.chineseStopwords = chinese;
     }
 
     /**
@@ -84,6 +93,10 @@ public class KeywordExpander {
     public List<Keyword> deriveKeywords(List<WebPage> topPages, String originalQuery) {
         if (topPages == null || topPages.isEmpty()) {
             return List.of();
+        }
+
+        if (originalQuery != null && HAN_CHARACTER.matcher(originalQuery).find()) {
+            return deriveChineseKeywords(topPages, originalQuery);
         }
 
         Set<String> excludedTerms = new HashSet<>(stopwords);
@@ -172,6 +185,161 @@ public class KeywordExpander {
         }
 
         return result;
+    }
+
+    /** Characters that almost never begin, end or sit inside a content word: 的, 是, 了, 在 ... */
+    private static final String HAN_FUNCTION_CHARACTERS =
+            "的是了在和與及有這那一不也都就而但為於著過被把對等中上下個們我你他她它之或很更最會能要讓到說從以其並所將還又只才給跟像吧嗎呢啊喔裡後前時來去年月日第各每此該些麼什沒已可因如果當";
+    private static final Pattern HAN_RUN = Pattern.compile("\\p{IsHan}{2,}");
+    private static final int MIN_GRAM = 2;
+    private static final int MAX_GRAM = 4;
+    /** A candidate must appear on at least this many of the top pages, or it is one page's own wording. */
+    private static final int MIN_PAGES_FOR_CHINESE_TERM = 2;
+
+    /**
+     * Related keywords for a query written in Chinese.
+     *
+     * Chinese has no spaces between words, so the pages cannot simply be split into words.
+     * Instead every run of 2 to 4 Chinese characters is a candidate, and the same TF-IDF
+     * score as for English picks the ones the top pages have in common. Candidates that
+     * contain a function character (的, 是, 在 ...), a stopword or the query itself are
+     * dropped, and a short candidate gives way to a longer one that contains it and is
+     * nearly as frequent (so 好朋 loses to 好朋友). No dictionary is needed.
+     */
+    private List<Keyword> deriveChineseKeywords(List<WebPage> topPages, String originalQuery) {
+        List<String> queryTerms = new ArrayList<>();
+        Matcher queryMatcher = Pattern.compile("\\p{IsHan}+").matcher(originalQuery);
+        while (queryMatcher.find()) {
+            queryTerms.add(queryMatcher.group());
+        }
+
+        List<Map<String, Integer>> documents = new ArrayList<>();
+        Map<String, Integer> documentFrequency = new HashMap<>();
+        Map<String, Integer> totalFrequency = new HashMap<>();
+        for (WebPage page : topPages) {
+            if (page == null) {
+                continue;
+            }
+            final String content;
+            try {
+                content = page.getContent();
+            } catch (IOException | RuntimeException e) {
+                continue;
+            }
+            if (content == null || content.isBlank()) {
+                continue;
+            }
+            Map<String, Integer> grams = countChineseGrams(content, queryTerms);
+            if (grams.isEmpty()) {
+                continue;
+            }
+            documents.add(grams);
+            for (Map.Entry<String, Integer> entry : grams.entrySet()) {
+                documentFrequency.merge(entry.getKey(), 1, Integer::sum);
+                totalFrequency.merge(entry.getKey(), entry.getValue(), Integer::sum);
+            }
+        }
+        if (documents.isEmpty()) {
+            return List.of();
+        }
+
+        int documentCount = documents.size();
+        int minPages = Math.min(MIN_PAGES_FOR_CHINESE_TERM, documentCount);
+        Map<String, Double> totalScores = new HashMap<>();
+        for (Map<String, Integer> document : documents) {
+            for (Map.Entry<String, Integer> entry : document.entrySet()) {
+                int docFrequency = documentFrequency.get(entry.getKey());
+                if (docFrequency < minPages) {
+                    continue;
+                }
+                double tf = 1.0 + Math.log(entry.getValue());
+                double idf = Math.log((documentCount + 1.0) / (docFrequency + 1.0)) + 1.0;
+                totalScores.merge(entry.getKey(), tf * idf, Double::sum);
+            }
+        }
+
+        List<Map.Entry<String, Double>> ranked = new ArrayList<>(totalScores.entrySet());
+        ranked.sort(
+                Comparator.<Map.Entry<String, Double>>comparingDouble(Map.Entry::getValue)
+                        .reversed()
+                        .thenComparing(Map.Entry::getKey));
+        if (ranked.size() > 60) {
+            ranked = ranked.subList(0, 60);
+        }
+
+        List<Keyword> result = new ArrayList<>();
+        double maxScore = ranked.isEmpty() ? 1.0 : ranked.get(0).getValue();
+        for (Map.Entry<String, Double> candidate : ranked) {
+            if (result.size() == MAX_DERIVED_KEYWORDS) {
+                break;
+            }
+            String gram = candidate.getKey();
+            if (isPartOfALongerTerm(gram, ranked, totalFrequency) || overlapsChosen(gram, result)) {
+                continue;
+            }
+            double weight = MAX_DERIVED_WEIGHT * candidate.getValue() / maxScore;
+            result.add(new Keyword(gram, Math.max(0.000001, Math.min(MAX_DERIVED_WEIGHT, weight))));
+        }
+        return result;
+    }
+
+    private Map<String, Integer> countChineseGrams(String text, List<String> queryTerms) {
+        Map<String, Integer> counts = new HashMap<>();
+        Matcher runs = HAN_RUN.matcher(text);
+        while (runs.find()) {
+            String run = runs.group();
+            for (int size = MIN_GRAM; size <= MAX_GRAM; size++) {
+                for (int start = 0; start + size <= run.length(); start++) {
+                    String gram = run.substring(start, start + size);
+                    if (isUsableChineseGram(gram, queryTerms)) {
+                        counts.merge(gram, 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        return counts;
+    }
+
+    private boolean isUsableChineseGram(String gram, List<String> queryTerms) {
+        for (int i = 0; i < gram.length(); i++) {
+            if (HAN_FUNCTION_CHARACTERS.indexOf(gram.charAt(i)) >= 0) {
+                return false;
+            }
+        }
+        for (String queryTerm : queryTerms) {
+            if (gram.contains(queryTerm) || queryTerm.contains(gram)) {
+                return false;
+            }
+        }
+        for (String stopword : chineseStopwords) {
+            if (gram.contains(stopword)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 好朋 is dropped when 好朋友 is also a candidate and appears nearly as often. */
+    private static boolean isPartOfALongerTerm(
+            String gram, List<Map.Entry<String, Double>> ranked, Map<String, Integer> totalFrequency) {
+        int frequency = totalFrequency.getOrDefault(gram, 0);
+        for (Map.Entry<String, Double> other : ranked) {
+            String longer = other.getKey();
+            if (longer.length() > gram.length() && longer.contains(gram)
+                    && totalFrequency.getOrDefault(longer, 0) >= 0.7 * frequency) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean overlapsChosen(String gram, List<Keyword> chosen) {
+        for (Keyword keyword : chosen) {
+            if (gram.contains(keyword.getName()) || keyword.getName().contains(gram)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The words in a URL's host name: "https://www.elle.com/tw/x" -> [www, elle, com]. */
