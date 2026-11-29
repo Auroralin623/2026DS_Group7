@@ -325,7 +325,7 @@ git push -u origin feature/ranker-quicksort
 | B | `./mvnw test -Dtest=WordCounterTest,SubLinkCrawlerTest,PagePrefetcherTest` | `StageDemo site` |
 | C | `./mvnw test -Dtest=RankerTest,SearchServiceTest,GoogleQueryTest` | 設定 `TAVILY_API_KEY` 後啟動完整網站 |
 | D | `./mvnw test -Dtest=KeywordExpanderTest` | C 的一輪真實搜尋完成後啟動完整網站 |
-| E | mock 模式和 hw8 模式 | 11/22 後啟動完整網站 |
+| E | mock 模式 | 11/22 後啟動完整網站 |
 
 啟動網站和 `StageDemo` 的指令在 [README](../README.md)。Windows 請把 `./mvnw` 換成 `mvnw.cmd`。
 

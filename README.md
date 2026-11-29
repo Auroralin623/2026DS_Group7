@@ -30,7 +30,7 @@ git checkout -b feature/模組-內容
 
 mock 模式只顯示假資料,不會執行後端組員的程式。後端的測試方式見 [怎麼測試自己的部分](docs/TEAM_PLAN.md#怎麼測試自己的部分)。
 
-不加 mock profile 啟動就是完整的真實搜尋,需要先設定 `TAVILY_API_KEY`(見下方)。一次搜尋會讀取每個網站和它的子網頁,大約要等一分鐘。
+不加 mock profile 啟動就是完整的真實搜尋,需要先設定 `TAVILY_API_KEY`(見下方)。一次搜尋會讀取每個網站和它的子網頁,大約要等 20 到 30 秒。
 
 ## Tavily 金鑰
 
@@ -40,7 +40,7 @@ mock 模式只顯示假資料,不會執行後端組員的程式。後端的測�
 |---|---|
 | 跑測試(`./mvnw test`) | 不需要,測試不連網 |
 | mock 模式 | 不需要 |
-| 真實搜尋(hw8 模式、完整網站) | 需要自己的金鑰 |
+| 真實搜尋(完整網站) | 需要自己的金鑰 |
 | 部署上線 | 設在雲端平台的環境變數,由 B 和全組決定用誰的金鑰 |
 
 申請方式:到 https://app.tavily.com 註冊,免費,不需要信用卡,格式類似 `tvly-xxxx`。免費方案每人每月 1,000 次,每個人各自申請,額度也是分開算的。
@@ -52,12 +52,10 @@ mock 模式只顯示假資料,不會執行後端組員的程式。後端的測�
 ```bash
 export TAVILY_API_KEY=你的金鑰
 
-# HW8 版本:直接顯示 Tavily 結果(不計分)
-./mvnw spring-boot:run -Dspring-boot.run.profiles=hw8
-
-# 完整版本:等 C 的搜尋流程完成後使用
 ./mvnw spring-boot:run
 ```
+
+HW8 當時的版本(直接顯示 Tavily 結果、不計分)保留在 [`hw8` 標籤](https://github.com/Auroralin623/2026DS_Group7/tree/hw8)。
 
 Windows 的 PowerShell 請用 `$env:TAVILY_API_KEY="你的金鑰"` 設定。環境變數只對目前的終端機視窗有效,開新視窗要重新設定。
 
@@ -83,8 +81,7 @@ Windows 的 PowerShell 請用 `$env:TAVILY_API_KEY="你的金鑰"` 設定。環�
 src/main/java/edu/nccu/moviefinder/
 ├── controller/   SearchController
 ├── service/      SearchService, MockSearchService, KeywordExpander, GoogleQuery,
-│                 SubLinkCrawler, PagePrefetcher, WordCounter, Ranker,
-│                 Hw8SearchService(HW8 暫時版本)
+│                 SubLinkCrawler, PagePrefetcher, WordCounter, Ranker
 ├── model/        Keyword, KeywordList, WebPage, WebNode, WebTree, SearchResult
 └── cli/          StageDemo(Stage 1、2 展示)
 src/main/resources/
