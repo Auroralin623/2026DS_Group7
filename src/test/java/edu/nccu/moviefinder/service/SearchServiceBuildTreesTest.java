@@ -176,6 +176,45 @@ class SearchServiceBuildTreesTest {
     }
 
     @Test
+    void theSameArticleOnAnotherSubdomainIsListedOnce() {
+        // 繁體版和簡體版:標題用字不同,但主網域和路徑相同
+        List<WebTree> trees = List.of(
+                scoredTree("https://tc.tgcchinese.org/article/11-movies-male-friendship", "11 部關於男性友誼的電影", 84),
+                scoredTree("https://www.tgcchinese.org/article/11-movies-male-friendship/", "11 部关于男性友谊的电影", 80),
+                scoredTree("https://womany.net/read/article/3003", "比電影劇情更真實寶貴的友情", 66));
+
+        List<WebTree> kept = service(new SubLinkCrawler(5)).dropSameArticleOnSiblingSites(trees);
+
+        assertEquals(
+                List.of("https://tc.tgcchinese.org/article/11-movies-male-friendship", "https://womany.net/read/article/3003"),
+                kept.stream().map(t -> t.getRoot().getWebPage().getUrl()).toList());
+    }
+
+    @Test
+    void differentArticlesAndShortSharedPathsAreKept() {
+        List<WebTree> trees = List.of(
+                // 同一個部落格平台上兩個人的文章
+                scoredTree("https://amesily1936.pixnet.net/blog/posts/8230466723", "A", 150),
+                scoredTree("https://lindordiary.pixnet.net/blog/posts/16036555430", "B", 140),
+                // 每個子網域都有的短路徑
+                scoredTree("https://a.example.com/blog", "C", 130),
+                scoredTree("https://b.example.com/blog", "D", 120),
+                // 不同網站剛好路徑相同
+                scoredTree("https://one.example/movies-about-friendship", "E", 110),
+                scoredTree("https://two.example/movies-about-friendship", "F", 100));
+
+        assertEquals(6, service(new SubLinkCrawler(5)).dropSameArticleOnSiblingSites(trees).size());
+    }
+
+    @Test
+    void mainDomainKeepsCountryCategories() {
+        assertEquals("wikipedia.org", SearchService.mainDomain("en.wikipedia.org"));
+        assertEquals("example.com.tw", SearchService.mainDomain("news.example.com.tw"));
+        assertEquals("newton.com.tw", SearchService.mainDomain("newton.com.tw"));
+        assertEquals("bbc.co.uk", SearchService.mainDomain("www.bbc.co.uk"));
+    }
+
+    @Test
     void noResultsMeansNoTrees() {
         assertTrue(service(new SubLinkCrawler(5)).buildTrees(new LinkedHashMap<>()).isEmpty());
     }

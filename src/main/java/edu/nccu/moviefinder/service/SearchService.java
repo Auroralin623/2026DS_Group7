@@ -156,6 +156,9 @@ trees = new ArrayList<>(merged.values());
     // 11. 同一個網站上標題完全相同的結果只留分數最高的一筆(同一篇文章的不同網址)
     trees = dropRepeatedTitlesOnSameSite(trees);
 
+    // 同一篇文章放在同一個網站的不同子網域(例如繁體版 tc. 和簡體版 www.)只留分數最高的一筆
+    trees = dropSameArticleOnSiblingSites(trees);
+
     // 標題註明是舞台劇、歌曲、小說等其他作品的條目不列出(例如「友情(日本舞台劇)」)
     trees = dropOtherKindsOfWork(trees);
 
@@ -290,6 +293,60 @@ trees = new ArrayList<>(merged.values());
             }
         }
         return kept;
+    }
+
+    /** 路徑至少這麼長才比對。"/blog"、"/about" 這種每個子網域都有的短路徑不代表同一篇文章。 */
+    static final int MIN_ARTICLE_PATH_LENGTH = 15;
+
+    /**
+     * 主網域相同、路徑也相同、只有子網域不同的結果,只留第一筆(trees 已依分數排序)。
+     * 例如 tc.tgcchinese.org/article/11-movies-male-friendship(繁體)和
+     * www.tgcchinese.org/article/11-movies-male-friendship(簡體)是同一篇文章,
+     * 標題用字不同,所以 dropRepeatedTitlesOnSameSite 認不出來。
+     */
+    protected List<WebTree> dropSameArticleOnSiblingSites(List<WebTree> trees) {
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        List<WebTree> kept = new ArrayList<>();
+        for (WebTree tree : trees) {
+            String key = articleKey(tree.getRoot().getWebPage().getUrl());
+            if (key == null || seen.add(key)) {
+                kept.add(tree);
+            }
+        }
+        return kept;
+    }
+
+    /** 主網域加上路徑和參數;路徑太短或網址無法解析時回傳 null,表示不比對。 */
+    static String articleKey(String url) {
+        try {
+            java.net.URI uri = java.net.URI.create(url);
+            String host = uri.getHost();
+            String path = uri.getRawPath();
+            if (host == null || path == null) {
+                return null;
+            }
+            path = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+            if (path.length() < MIN_ARTICLE_PATH_LENGTH) {
+                return null;
+            }
+            String query = uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery();
+            return mainDomain(host) + path + query;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** en.wikipedia.org → wikipedia.org;news.example.com.tw → example.com.tw。 */
+    static String mainDomain(String host) {
+        String[] labels = host.toLowerCase(java.util.Locale.ROOT).split("\\.");
+        int n = labels.length;
+        if (n <= 2) {
+            return String.join(".", labels);
+        }
+        boolean countryWithCategory = labels[n - 1].length() == 2
+                && java.util.Set.of("com", "co", "org", "net", "edu", "gov", "ac", "idv").contains(labels[n - 2]);
+        int keep = countryWithCategory ? 3 : 2;
+        return String.join(".", java.util.Arrays.copyOfRange(labels, Math.max(0, n - keep), n));
     }
 
     private static String siteOf(String url) {
