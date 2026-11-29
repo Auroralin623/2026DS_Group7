@@ -1,6 +1,7 @@
 package edu.nccu.moviefinder.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -125,6 +126,38 @@ results.put(BROKEN, "Broken");
     }
 
     @Test
+    void derivedKeywordsDoNotAddToTheScore() {
+        // "chef" 是第二輪的新關鍵字。它出現在 GOOD 的內文裡,但不應該算分。
+        for (SearchResult r : service(pages()).search("cat")) {
+            assertFalse(r.getBreakdown().containsKey("chef"), r.getUrl());
+        }
+    }
+
+    @Test
+    void sitesThatNeverMentionTheQueryAreLeftOut() {
+        // OFFTOPIC 只提到新關鍵字 chef 和電影字,完全沒有 cat
+        Map<String, String> pages = Map.of(
+                GOOD, "cat cat review chef", WEAK, "cat",
+                BROKEN, "chef chef chef movie review review");
+
+        List<SearchResult> results = service(pages).search("cat");
+
+        assertEquals(2, results.size());
+        assertTrue(results.stream().noneMatch(r -> r.getUrl().equals(BROKEN)));
+        assertEquals(2, results.get(1).getRank());
+    }
+
+    @Test
+    void aSiteIsKeptWhenOnlyASubpageMentionsTheQuery() {
+        Map<String, String> pages = Map.of(GOOD, "review", GOOD + "sub", "cat", WEAK, "cat");
+
+        List<SearchResult> results = service(pages).search("cat");
+
+        assertTrue(results.stream().anyMatch(r -> r.getUrl().startsWith("http://good.example/")
+                || r.getUrl().startsWith(GOOD)));
+    }
+
+    @Test
     void oneBrokenSiteDoesNotFailTheSearch() {
         assertTrue(service(pages()).search("cat").size() >= 2);
     }
@@ -196,7 +229,8 @@ void removesDuplicateUrlsAcrossRounds() {
 
     assertEquals(2, googleCalls.size());
 
-    assertEquals(3, results.size());
+    // GOOD 和 WEAK。BROKEN 沒有內文、沒提到 cat,所以不列出。
+    assertEquals(2, results.size());
 
     long goodCount = results.stream()
             .filter(result -> searchService.normalizeUrl(

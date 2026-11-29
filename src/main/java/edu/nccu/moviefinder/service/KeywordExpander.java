@@ -33,6 +33,8 @@ public class KeywordExpander {
 
     private static final Pattern ENGLISH_WORD = Pattern.compile("[A-Za-z]{2,}");
     private static final int MAX_DERIVED_KEYWORDS = 3;
+    /** Shorter words are almost always noise: "us" also matches the pronoun, "tv", "vs", ... */
+    private static final int MIN_TERM_LENGTH = 3;
     private static final double MAX_DERIVED_WEIGHT = KeywordList.USER_WEIGHT * 0.8;
 
     private final Set<String> stopwords;
@@ -72,7 +74,9 @@ public class KeywordExpander {
         }
 
         Set<String> excludedTerms = new HashSet<>(stopwords);
-        excludedTerms.addAll(tokenizeToSet(originalQuery));
+        for (String queryTerm : tokenizeToSet(originalQuery)) {
+            excludedTerms.addAll(singularAndPluralForms(queryTerm));
+        }
 
         List<Map<String, Integer>> documents = new ArrayList<>();
         Map<String, Integer> documentFrequency = new HashMap<>();
@@ -160,12 +164,36 @@ public class KeywordExpander {
 
         while (matcher.find()) {
             String term = matcher.group();
-            if (term.length() < 2 || excludedTerms.contains(term)) {
+            if (term.length() < MIN_TERM_LENGTH || excludedTerms.contains(term)) {
                 continue;
             }
             counts.merge(term, 1, Integer::sum);
         }
         return counts;
+    }
+
+    /**
+     * A query word together with its simple singular and plural forms, so that searching
+     * "animals" does not come back with "animal" as a new keyword (or "cat" with "cats").
+     */
+    static Set<String> singularAndPluralForms(String word) {
+        Set<String> forms = new HashSet<>();
+        forms.add(word);
+        forms.add(word + "s");
+        forms.add(word + "es");
+        if (word.endsWith("y") && word.length() > 1) {
+            forms.add(word.substring(0, word.length() - 1) + "ies");
+        }
+        if (word.endsWith("ies") && word.length() > 3) {
+            forms.add(word.substring(0, word.length() - 3) + "y");
+        }
+        if (word.endsWith("es") && word.length() > 2) {
+            forms.add(word.substring(0, word.length() - 2));
+        }
+        if (word.endsWith("s") && word.length() > 1) {
+            forms.add(word.substring(0, word.length() - 1));
+        }
+        return forms;
     }
 
     private Set<String> tokenizeToSet(String text) {

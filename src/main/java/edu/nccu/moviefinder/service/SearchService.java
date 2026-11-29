@@ -97,8 +97,9 @@ saveRelatedKeywords(q, derived);
 
         StringBuilder expandedQuery = new StringBuilder(q);
 
+        // 新關鍵字只用來擴大搜尋範圍,不加進計分用的 kws。
+        // 它們多半是片名或人名,拿來計分會讓只提到那個名字的網頁排到前面(主題偏移)。
         for (Keyword keyword : derived) {
-            kws.add(keyword);
             expandedQuery.append(" ").append(keyword.getName());
         }
 
@@ -144,7 +145,10 @@ trees = new ArrayList<>(merged.values());
         ranker.sort(trees);
     }
 
-    // 10. 將網站樹轉換成 SearchResult
+    // 10. 整個網站都沒提到使用者關鍵字的結果不列出(例如第二輪帶進來的無關網頁、抓取失敗的網頁)
+    trees = keepTreesMentioning(q, trees);
+
+    // 11. 將網站樹轉換成 SearchResult
     for (int i = 0; i < trees.size(); i++) {
 
         WebTree tree = trees.get(i);
@@ -163,6 +167,32 @@ trees = new ArrayList<>(merged.values());
     return results;
 }
 
+
+    /** 只留下根頁或任一子網頁至少出現一次使用者關鍵字的網站,順序不變。 */
+    protected List<WebTree> keepTreesMentioning(String q, List<WebTree> trees) {
+        String[] terms = q.trim().split("\\s+");
+        List<WebTree> kept = new ArrayList<>();
+        for (WebTree tree : trees) {
+            if (mentions(tree.getRoot(), terms)) {
+                kept.add(tree);
+            }
+        }
+        return kept;
+    }
+
+    private boolean mentions(WebNode node, String[] terms) {
+        for (String term : terms) {
+            if (node.getWebPage().getCounts().getOrDefault(term, 0) > 0) {
+                return true;
+            }
+        }
+        for (WebNode child : node.getChildren()) {
+            if (mentions(child, terms)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /** 跑一輪:對每個查詢字串搜尋,以網址去重後建樹,呼叫 prefetcher.prefetch,再計分、排序。 */
     protected List<WebTree> runRound(List<String> queries, KeywordList kws) {
