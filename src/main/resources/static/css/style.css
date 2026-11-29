@@ -641,7 +641,7 @@ html:lang(zh-Hant) .hero-compare-note {
 
 /* Artwork per theme: --card-img is the picture, --card-fade is the average colour of its left side. */
 .theme-animals { --card-img: url("../images/themes/animals-light.webp"); --card-fade: #d8d4c1; --card-pos: calc(100% + 100px) center; }
-.theme-cooking { --card-img: url("../images/themes/cooking-light.webp"); --card-fade: #e6d2b0; }
+.theme-cooking { --card-img: url("../images/themes/cooking-light.webp"); --card-fade: #e8c69c; --card-pos: calc(100% + 95px) center; }
 .theme-friendship { --card-img: url("../images/themes/friendship-light.webp"); --card-fade: #d3c9c0; }
 .theme-ai { --card-img: url("../images/themes/ai-light.webp"); --card-fade: #f1e9dd; }
 .theme-romance { --card-img: url("../images/themes/romance-light.webp"); --card-fade: #e7bea3; --card-pos: calc(100% + 100px) center; }
@@ -684,24 +684,6 @@ html:lang(zh-Hant) .hero-compare-note {
 @media (min-width: 1280px) {
     :root[data-theme="dark"] .curtain {
         display: block;
-    }
-}
-
-.decor-reel {
-    position: fixed;
-    left: 20px;
-    bottom: 20px;
-    width: 140px;
-    opacity: 0.6;
-}
-
-:root[data-theme="dark"] .decor-reel {
-    display: none;
-}
-
-@media (max-width: 1279px) {
-    .decor-reel {
-        display: none;
     }
 }
 
@@ -1121,6 +1103,103 @@ html:lang(zh-Hant) .hero-compare-note {
 .chips--small li {
     padding: 0 8px;
     font-size: 11px;
+}
+
+.chips .is-negative strong {
+    color: var(--negative);
+}
+
+/* Long lists show the first 10 items (ResultPresenter.VISIBLE_RESULTS) until "show all" is pressed. */
+.js .is-collapsed > li:nth-child(n + 11) {
+    display: none;
+}
+
+.show-all {
+    display: none;
+    align-self: center;
+    margin: 18px auto 0;
+    padding: 10px 22px;
+    border: 1px solid var(--gold);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-serif);
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.js .show-all {
+    display: block;
+}
+
+.show-all:hover {
+    background: var(--gold-soft);
+}
+
+/* ---------- Waiting screen ---------- */
+
+.loading {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+}
+
+.loading[hidden] {
+    display: none;
+}
+
+.loading-card {
+    max-width: 380px;
+    padding: 28px 32px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    text-align: center;
+}
+
+.loading-reel {
+    width: 56px;
+    height: 56px;
+    animation: reel-spin 2.4s linear infinite;
+}
+
+.loading-reel .reel-rim {
+    fill: var(--gold);
+}
+
+.loading-reel .reel-hole {
+    fill: var(--surface);
+}
+
+.loading-title {
+    margin: 14px 0 6px;
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 600;
+}
+
+.loading-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+@keyframes reel-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .loading-reel {
+        animation: none;
+    }
 }
 
 .tree-title {
