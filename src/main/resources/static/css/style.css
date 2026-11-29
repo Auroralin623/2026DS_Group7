@@ -641,7 +641,7 @@ html:lang(zh-Hant) .hero-compare-note {
 
 /* Artwork per theme: --card-img is the picture, --card-fade is the average colour of its left side. */
 .theme-animals { --card-img: url("../images/themes/animals-light.webp"); --card-fade: #d8d4c1; --card-pos: calc(100% + 100px) center; }
-.theme-cooking { --card-img: url("../images/themes/cooking-light.webp"); --card-fade: #e6d2b0; }
+.theme-cooking { --card-img: url("../images/themes/cooking-light.webp"); --card-fade: #e8c69c; --card-pos: calc(100% + 95px) center; }
 .theme-friendship { --card-img: url("../images/themes/friendship-light.webp"); --card-fade: #d3c9c0; }
 .theme-ai { --card-img: url("../images/themes/ai-light.webp"); --card-fade: #f1e9dd; }
 .theme-romance { --card-img: url("../images/themes/romance-light.webp"); --card-fade: #e7bea3; --card-pos: calc(100% + 100px) center; }
@@ -684,24 +684,6 @@ html:lang(zh-Hant) .hero-compare-note {
 @media (min-width: 1280px) {
     :root[data-theme="dark"] .curtain {
         display: block;
-    }
-}
-
-.decor-reel {
-    position: fixed;
-    left: 20px;
-    bottom: 20px;
-    width: 140px;
-    opacity: 0.6;
-}
-
-:root[data-theme="dark"] .decor-reel {
-    display: none;
-}
-
-@media (max-width: 1279px) {
-    .decor-reel {
-        display: none;
     }
 }
 
