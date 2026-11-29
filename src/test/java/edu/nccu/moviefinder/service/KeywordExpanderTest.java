@@ -155,4 +155,40 @@ void limitsDerivedKeywordsToThreePerRound() {
         assertTrue(KeywordExpander.hostWords("not a url").isEmpty());
         assertTrue(KeywordExpander.hostWords(null).isEmpty());
     }
+
+    @Test
+    void chineseQueriesGetChineseRelatedKeywords() {
+        List<Keyword> derived = expander.deriveKeywords(List.of(
+                page("這部電影描寫兩個好朋友的友情。好朋友一起旅行,好朋友互相扶持,閨密之間的友情很動人。"),
+                page("十部友情電影推薦:閨密、好朋友、青春。好朋友的故事總是讓人感動,閨密電影也很受歡迎。"),
+                page("Best friendship movies. 好朋友 and 閨密 are the heart of these films.")),
+                "友情");
+
+        List<String> names = derived.stream().map(Keyword::getName).toList();
+        assertTrue(names.contains("好朋友"), names.toString());
+        assertTrue(names.contains("閨密"), names.toString());
+        // 不是詞的片段(好朋、朋友的)、搜尋字本身、電影用語都不該出現
+        for (String name : names) {
+            assertFalse(name.contains("友情"), name);
+            assertFalse(name.contains("電影"), name);
+            assertFalse(name.contains("的"), name);
+            assertFalse(name.equals("好朋"), name);
+        }
+        for (Keyword keyword : derived) {
+            assertTrue(keyword.getWeight() > 0 && keyword.getWeight() < KeywordList.USER_WEIGHT);
+        }
+    }
+
+    @Test
+    void chineseKeywordsNeedMoreThanOnePageToAgree() {
+        List<Keyword> derived = expander.deriveKeywords(List.of(
+                page("友情 咖啡廳 咖啡廳 咖啡廳 咖啡廳 咖啡廳"),
+                page("友情 閨密 青春"),
+                page("友情 閨密 青春")),
+                "友情");
+
+        List<String> names = derived.stream().map(Keyword::getName).toList();
+        assertFalse(names.contains("咖啡廳"), names.toString());
+        assertTrue(names.contains("閨密"), names.toString());
+    }
 }
