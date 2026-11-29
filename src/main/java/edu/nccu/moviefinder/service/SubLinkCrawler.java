@@ -115,6 +115,7 @@ public class SubLinkCrawler {
             }
             // 作者介紹頁、隱私權與使用條款:常出現在文章區塊裡,但和文章主題無關
             if (lowerUrl.matches(".*/authors?/.*")
+                    || lowerUrl.matches(".*[?&]author=.*")
                     || lowerUrl.matches(".*/[^/]*(privacy|cookie-policy|terms-of|terms-use|terms-and)[^/]*/?(\\?.*)?$")) {
                 continue;
             }

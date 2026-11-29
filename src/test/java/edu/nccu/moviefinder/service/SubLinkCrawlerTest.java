@@ -109,6 +109,7 @@ class SubLinkCrawlerTest {
     void skipsAuthorPolicyAndWikiHelpPages() {
         String html = "<article>"
                 + "<a href='/author/jane-doe/'>Jane Doe</a>"
+                + "<a href='/friendship?author=66cacb6dd321525d5d1afeb4'>More by this author</a>"
                 + "<a href='/bfi-privacy-policy'>Privacy</a>"
                 + "<a href='/terms-use'>Terms</a>"
                 + "<a href='/wiki/Wikipedia:Verifiability'>verify</a>"
