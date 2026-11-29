@@ -25,6 +25,18 @@ public class WordCounter {
 
     private final String url;
     private volatile String content;
+    /** content 轉成小寫的結果。每個關鍵字都要用,只轉一次;內文可能有幾十萬字,每次重轉很花時間。 */
+    private volatile String lowerContent;
+    private volatile String lowerContentSource;
+
+    private String lowerContent() {
+        String current = content;
+        if (lowerContent == null || lowerContentSource != current) {
+            lowerContent = current.toLowerCase(java.util.Locale.ROOT);
+            lowerContentSource = current;
+        }
+        return lowerContent;
+    }
 
     public WordCounter(String url) {
         this.url = url;
@@ -125,12 +137,12 @@ public class WordCounter {
             // 中文沒有大小寫,不受影響。含連字號或重音符號的詞(spider-man、amélie)要不分大小寫,
             // 否則網頁上寫 Spider-Man 就一次都算不到。
             List<Integer> matches = boyerMooreSearchAll(
-                    content.toLowerCase(java.util.Locale.ROOT), keyword.toLowerCase(java.util.Locale.ROOT));
+                    lowerContent(), keyword.toLowerCase(java.util.Locale.ROOT));
             return matches.size();
         } else {
             int count = 0;
-            String lowerContent = content.toLowerCase();
-            String lowerKeyword = keyword.toLowerCase();
+            String lowerContent = lowerContent();
+            String lowerKeyword = keyword.toLowerCase(java.util.Locale.ROOT);
             int kwLen = keyword.length();
 
             List<Integer> matches = boyerMooreSearchAll(lowerContent, lowerKeyword);
