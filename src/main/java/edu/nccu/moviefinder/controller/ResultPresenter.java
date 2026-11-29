@@ -76,6 +76,21 @@ public final class ResultPresenter {
         return null;
     }
 
+    /** 搜尋字串的長度上限。搜尋引擎對太長的查詢會回錯誤,畫面會變成「搜尋暫時無法使用」。 */
+    public static final int MAX_QUERY_LENGTH = 100;
+
+    /** 整理使用者輸入的字串:去掉頭尾空白和控制字元、把連續空白合成一個、超過長度上限就截斷。 */
+    public static String cleanQuery(String q) {
+        if (q == null) {
+            return "";
+        }
+        String cleaned = q.replaceAll("\\p{Cntrl}", " ").trim().replaceAll("\\s+", " ");
+        if (cleaned.length() > MAX_QUERY_LENGTH) {
+            cleaned = cleaned.substring(0, MAX_QUERY_LENGTH).trim();
+        }
+        return cleaned;
+    }
+
     /** 去掉 movie、film 這類通用字後的搜尋字詞,例如 "dog movie" → "dog"。 */
     static String coreQuery(String q) {
         List<String> words = new ArrayList<>();

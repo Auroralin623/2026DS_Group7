@@ -73,6 +73,11 @@ public ArrayList<SearchResult> search(String q) {
 
     q = q.trim();
 
+    // 只有標點或表情符號(例如 "!!!")時沒有可以計分的詞,不必花額度去搜尋
+    if (KeywordList.userTerms(q).isEmpty()) {
+        return results;
+    }
+
     // 1. 建立本次搜尋專用的關鍵字清單
     KeywordList kws = KeywordList.defaultsFor(q);
 
@@ -173,7 +178,8 @@ trees = new ArrayList<>(merged.values());
 
     /** 只留下根頁或任一子網頁至少出現一次使用者關鍵字的網站,順序不變。 */
     protected List<WebTree> keepTreesMentioning(String q, List<WebTree> trees) {
-        String[] terms = q.trim().split("\\s+");
+        // 和計分用的是同一組詞(KeywordList.userTerms),counts 才查得到
+        String[] terms = KeywordList.userTerms(q).toArray(new String[0]);
         List<WebTree> kept = new ArrayList<>();
         for (WebTree tree : trees) {
             if (mentions(tree.getRoot(), terms)) {

@@ -3,6 +3,7 @@ package edu.nccu.moviefinder.model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class KeywordListTest {
@@ -22,5 +23,33 @@ class KeywordListTest {
     @Test
     void loadsNegativeNoiseKeywords() {
         assertTrue(KeywordList.defaultsFor("cat").getList().stream().anyMatch(k -> k.getWeight() < 0));
+    }
+
+    @Test
+    void fillerWordsAreNotScoredAsUserKeywords() {
+        assertEquals(List.of("best", "dogs"), KeywordList.userTerms("The best movies about dogs"));
+        assertEquals(List.of("lord", "rings"), KeywordList.userTerms("the lord of the rings"));
+        assertEquals(List.of("友情"), KeywordList.userTerms("友情 電影"));
+    }
+
+    @Test
+    void punctuationCaseAndRepeatsAreCleanedUp() {
+        assertEquals(List.of("cats"), KeywordList.userTerms("  Cats!  cats "));
+        assertEquals(List.of("spider-man"), KeywordList.userTerms("\"Spider-Man\""));
+        assertEquals(List.of("友情"), KeywordList.userTerms("「友情」"));
+    }
+
+    @Test
+    void aQueryOfOnlyFillerWordsKeepsItsWords() {
+        assertEquals(List.of("the", "movie"), KeywordList.userTerms("the movie"));
+        assertTrue(KeywordList.userTerms("!!!").isEmpty());
+        assertTrue(KeywordList.userTerms(null).isEmpty());
+    }
+
+    @Test
+    void theSameWordIsNotAddedTwice() {
+        long cats = KeywordList.defaultsFor("cat Cat cat").getList().stream()
+                .filter(k -> k.getName().equals("cat")).count();
+        assertEquals(1, cats);
     }
 }

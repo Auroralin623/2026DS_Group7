@@ -242,6 +242,24 @@ void removesDuplicateUrlsAcrossRounds() {
     assertEquals(1L, goodCount);
 }
 
+    @Test
+    void aQueryWithNothingToScoreDoesNotCallTheSearchEngine() {
+        assertTrue(service(pages()).search("!!! ???").isEmpty());
+        assertTrue(googleCalls.isEmpty());
+    }
+
+    @Test
+    void fillerWordsAndCapitalsDoNotChangeWhatIsScored() {
+        List<SearchResult> results = service(pages()).search("The Cat movie");
+
+        assertFalse(results.isEmpty());
+        for (SearchResult r : results) {
+            assertFalse(r.getBreakdown().containsKey("the"), r.getUrl());
+            assertFalse(r.getBreakdown().containsKey("The"), r.getUrl());
+        }
+        assertTrue(results.get(0).getBreakdown().containsKey("cat"));
+    }
+
     /** 真實的 SearchService,只換掉搜尋引擎。確認搜尋引擎出問題時不會被當成「沒有結果」。 */
     private static SearchService serviceWith(GoogleQuery google) {
         return new SearchService(

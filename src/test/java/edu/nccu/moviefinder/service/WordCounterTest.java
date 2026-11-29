@@ -58,4 +58,11 @@ class WordCounterTest {
         assertFalse(WordCounter.failedRecently(url, failedAt + WordCounter.FAILURE_MEMORY_MS));
         WordCounter.clearCache();
     }
+
+    @Test
+    void hyphenatedAndAccentedWordsIgnoreCase() throws IOException {
+        assertEquals(2, count("Spider-Man returns. I love spider-man.", "spider-man"));
+        assertEquals(1, count("Amélie is a French film", "amélie"));
+        assertEquals(2, count("友情是什麼?這就是友情。", "友情"));
+    }
 }

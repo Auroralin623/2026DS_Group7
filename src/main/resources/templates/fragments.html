@@ -144,7 +144,7 @@
         <circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>
     </svg>
     <label class="sr-only" for="q" th:text="#{search.label}">Search movies by theme</label>
-    <input id="q" type="search" name="q" th:value="${q}" th:placeholder="#{search.placeholder}" autocomplete="off" required>
+    <input id="q" type="search" name="q" th:value="${q}" th:placeholder="#{search.placeholder}" autocomplete="off" maxlength="100" required>
     <button type="button" class="search-clear" th:attr="aria-label=#{search.clear}" th:title="#{search.clear}"
             onclick="var i=this.form.elements.q;i.value='';i.focus();">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>

@@ -122,7 +122,10 @@ public class WordCounter {
                 .allMatch(c -> (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
 
         if (!isEnglishKeyword) {
-            List<Integer> matches = boyerMooreSearchAll(content, keyword);
+            // 中文沒有大小寫,不受影響。含連字號或重音符號的詞(spider-man、amélie)要不分大小寫,
+            // 否則網頁上寫 Spider-Man 就一次都算不到。
+            List<Integer> matches = boyerMooreSearchAll(
+                    content.toLowerCase(java.util.Locale.ROOT), keyword.toLowerCase(java.util.Locale.ROOT));
             return matches.size();
         } else {
             int count = 0;
