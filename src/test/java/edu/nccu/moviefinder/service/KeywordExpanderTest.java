@@ -100,6 +100,35 @@ class KeywordExpanderTest {
 }
 
 @Test
+void leavesOutOtherFormsOfTheQueryAndVeryShortWords() {
+
+    List<Keyword> derived = expander.deriveKeywords(
+        List.of(page(
+            "animal animal animal us us us new new new "
+            + "wildlife wildlife documentary"
+        )),
+        "animals"
+    );
+
+    assertTrue(derived.stream()
+        .anyMatch(k -> k.getName().equals("wildlife")));
+
+    assertFalse(derived.stream().anyMatch(k ->
+        k.getName().equals("animal")
+        || k.getName().equals("us")
+        || k.getName().equals("new")
+    ));
+}
+
+@Test
+void queryFormsCoverCommonPlurals() {
+    assertTrue(KeywordExpander.singularAndPluralForms("cat").contains("cats"));
+    assertTrue(KeywordExpander.singularAndPluralForms("animals").contains("animal"));
+    assertTrue(KeywordExpander.singularAndPluralForms("family").contains("families"));
+    assertTrue(KeywordExpander.singularAndPluralForms("stories").contains("story"));
+}
+
+@Test
 void limitsDerivedKeywordsToThreePerRound() {
 
     List<Keyword> derived = expander.deriveKeywords(

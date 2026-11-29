@@ -109,6 +109,39 @@ class SearchServiceBuildTreesTest {
         assertEquals(1, trees.get(1).getRoot().getChildren().size());
     }
 
+    private WebTree scoredTree(String url, String title, double score) {
+        return new WebTree(edu.nccu.moviefinder.model.WebNode.fixture(
+                WebPage.fixture(url, title, new java.util.HashMap<>(), score), score));
+    }
+
+    @Test
+    void theSameTitleOnTheSameSiteIsListedOnce() {
+        // 同一篇文章的兩個網址(例如 WordPress 的 ?p= 短網址和正式網址)
+        List<WebTree> trees = List.of(
+                scoredTree("https://animallot.com?p=25647", "Animals A Movie - Animallot", 644),
+                scoredTree("https://www.animallot.com/animals-a-movie", "animals a movie - animallot ", 608),
+                scoredTree("https://tme.net?p=32409", "17+ Best Movies About Animals", 470));
+
+        List<WebTree> kept = service(new SubLinkCrawler(5)).dropRepeatedTitlesOnSameSite(trees);
+
+        assertEquals(
+                List.of("https://animallot.com?p=25647", "https://tme.net?p=32409"),
+                kept.stream().map(t -> t.getRoot().getWebPage().getUrl()).toList());
+    }
+
+    @Test
+    void differentArticlesOrDifferentSitesAreAllKept() {
+        List<WebTree> trees = List.of(
+                scoredTree("https://en.wikipedia.org/wiki/The_Animals_Film", "The Animals Film - Wikipedia", 500),
+                scoredTree("https://en.wikipedia.org/wiki/List_of_films_about_animals", "List of films about animals - Wikipedia", 300),
+                scoredTree("https://a.example/x", "Best Animal Movies", 200),
+                scoredTree("https://b.example/y", "Best Animal Movies", 100),
+                // 沒有標題時標題欄放的是網址,無從判斷是不是同一篇
+                scoredTree("https://c.example/1", "https://c.example/1", 50));
+
+        assertEquals(5, service(new SubLinkCrawler(5)).dropRepeatedTitlesOnSameSite(trees).size());
+    }
+
     @Test
     void noResultsMeansNoTrees() {
         assertTrue(service(new SubLinkCrawler(5)).buildTrees(new LinkedHashMap<>()).isEmpty());

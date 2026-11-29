@@ -97,8 +97,9 @@ saveRelatedKeywords(q, derived);
 
         StringBuilder expandedQuery = new StringBuilder(q);
 
+        // 新關鍵字只用來擴大搜尋範圍,不加進計分用的 kws。
+        // 它們多半是片名或人名,拿來計分會讓只提到那個名字的網頁排到前面(主題偏移)。
         for (Keyword keyword : derived) {
-            kws.add(keyword);
             expandedQuery.append(" ").append(keyword.getName());
         }
 
@@ -144,7 +145,13 @@ trees = new ArrayList<>(merged.values());
         ranker.sort(trees);
     }
 
-    // 10. 將網站樹轉換成 SearchResult
+    // 10. 整個網站都沒提到使用者關鍵字的結果不列出(例如第二輪帶進來的無關網頁、抓取失敗的網頁)
+    trees = keepTreesMentioning(q, trees);
+
+    // 11. 同一個網站上標題完全相同的結果只留分數最高的一筆(同一篇文章的不同網址)
+    trees = dropRepeatedTitlesOnSameSite(trees);
+
+    // 12. 將網站樹轉換成 SearchResult
     for (int i = 0; i < trees.size(); i++) {
 
         WebTree tree = trees.get(i);
@@ -163,6 +170,57 @@ trees = new ArrayList<>(merged.values());
     return results;
 }
 
+
+    /** 只留下根頁或任一子網頁至少出現一次使用者關鍵字的網站,順序不變。 */
+    protected List<WebTree> keepTreesMentioning(String q, List<WebTree> trees) {
+        String[] terms = q.trim().split("\\s+");
+        List<WebTree> kept = new ArrayList<>();
+        for (WebTree tree : trees) {
+            if (mentions(tree.getRoot(), terms)) {
+                kept.add(tree);
+            }
+        }
+        return kept;
+    }
+
+    /** trees 已依分數由高到低排序,所以每組重複中留下的是分數最高的那一筆。 */
+    protected List<WebTree> dropRepeatedTitlesOnSameSite(List<WebTree> trees) {
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        List<WebTree> kept = new ArrayList<>();
+        for (WebTree tree : trees) {
+            WebPage page = tree.getRoot().getWebPage();
+            String title = page.getTitle() == null ? "" : page.getTitle().trim().toLowerCase(java.util.Locale.ROOT);
+            // 沒有標題(或標題就是網址)時無從判斷,一律保留
+            if (title.isEmpty() || title.equals(page.getUrl().toLowerCase(java.util.Locale.ROOT))
+                    || seen.add(siteOf(page.getUrl()) + "\n" + title)) {
+                kept.add(tree);
+            }
+        }
+        return kept;
+    }
+
+    private static String siteOf(String url) {
+        try {
+            String host = java.net.URI.create(url).getHost();
+            return host == null ? url : host.toLowerCase(java.util.Locale.ROOT).replaceFirst("^www\\.", "");
+        } catch (IllegalArgumentException e) {
+            return url;
+        }
+    }
+
+    private boolean mentions(WebNode node, String[] terms) {
+        for (String term : terms) {
+            if (node.getWebPage().getCounts().getOrDefault(term, 0) > 0) {
+                return true;
+            }
+        }
+        for (WebNode child : node.getChildren()) {
+            if (mentions(child, terms)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /** 跑一輪:對每個查詢字串搜尋,以網址去重後建樹,呼叫 prefetcher.prefetch,再計分、排序。 */
     protected List<WebTree> runRound(List<String> queries, KeywordList kws) {
