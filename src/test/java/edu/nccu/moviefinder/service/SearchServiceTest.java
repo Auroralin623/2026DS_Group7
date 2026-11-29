@@ -2,6 +2,7 @@ package edu.nccu.moviefinder.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -257,6 +258,29 @@ void removesDuplicateUrlsAcrossRounds() {
             assertFalse(r.getBreakdown().containsKey("The"), r.getUrl());
         }
         assertTrue(results.get(0).getBreakdown().containsKey("cat"));
+    }
+
+    /** 真實的 SearchService,只換掉搜尋引擎。確認搜尋引擎出問題時不會被當成「沒有結果」。 */
+    private static SearchService serviceWith(GoogleQuery google) {
+        return new SearchService(
+                new KeywordExpander(), google, new SubLinkCrawler(5), new PagePrefetcher(), new Ranker());
+    }
+
+    @Test
+    void reportsUnavailableWhenTavilyFails() {
+        GoogleQuery google = new GoogleQuery("key", 10) {
+            @Override
+            public LinkedHashMap<String, String> query(String q) throws IOException {
+                throw new IOException("HTTP 500");
+            }
+        };
+
+        assertThrows(SearchUnavailableException.class, () -> serviceWith(google).search("cat"));
+    }
+
+    @Test
+    void reportsUnavailableWhenTheKeyIsMissing() {
+        assertThrows(SearchUnavailableException.class, () -> serviceWith(new GoogleQuery("", 10)).search("cat"));
     }
 
 }
