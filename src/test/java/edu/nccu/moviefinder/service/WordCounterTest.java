@@ -1,6 +1,8 @@
 package edu.nccu.moviefinder.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
@@ -38,5 +40,22 @@ class WordCounterTest {
     void wholeWordMatchingAcceptsPunctuationAndKeepsChineseWorking() throws IOException {
         assertEquals(2, count("A cat, a (cat).", "cat"));
         assertEquals(2, count("這部電影是好電影", "電影"));
+    }
+
+    @Test
+    void aFailedUrlIsSkippedOnlyForAWhile() {
+        WordCounter.clearCache();
+        String url = "https://slow.example/page";
+        long failedAt = 1_000_000L;
+
+        assertFalse(WordCounter.failedRecently(url, failedAt));
+
+        WordCounter.rememberFailure(url, failedAt);
+
+        assertTrue(WordCounter.failedRecently(url, failedAt + 1));
+        assertTrue(WordCounter.failedRecently(url, failedAt + WordCounter.FAILURE_MEMORY_MS - 1));
+        // 時間過了就可以再試一次
+        assertFalse(WordCounter.failedRecently(url, failedAt + WordCounter.FAILURE_MEMORY_MS));
+        WordCounter.clearCache();
     }
 }

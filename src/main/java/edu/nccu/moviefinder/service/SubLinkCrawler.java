@@ -122,11 +122,6 @@ public class SubLinkCrawler {
                 continue;
             }
 
-            // 過濾登入、註冊、隱私權條款等無電影內容的功能頁面
-            if (lowerUrl.matches(".*(/login|/signin|/signup|/register|/privacy|/terms|/cookie|/account)(/.*|\\?.*)?$")) {
-                continue;
-            }
-
             // 檢查是否同網域
             try {
                 java.net.URI targetUri = new java.net.URI(absUrl);

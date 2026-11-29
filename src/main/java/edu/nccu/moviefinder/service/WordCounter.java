@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -19,7 +18,10 @@ public class WordCounter {
 
     private static final int MAX_CACHE_SIZE = 500;
     private static final ConcurrentHashMap<String, String> CONTENT_CACHE = new ConcurrentHashMap<>();
-    private static final Set<String> FAILED_URLS = ConcurrentHashMap.newKeySet();
+    /** 抓取失敗的網址和失敗的時間。只在 FAILURE_MEMORY_MS 內不重試,之後會再試一次。 */
+    private static final ConcurrentHashMap<String, Long> FAILED_AT = new ConcurrentHashMap<>();
+    /** 記住失敗多久。太短會在同一次搜尋的兩輪裡重複等同一個壞網站,太長則網站恢復了也抓不到。 */
+    static final long FAILURE_MEMORY_MS = 10 * 60 * 1000L;
 
     private final String url;
     private volatile String content;
@@ -36,7 +38,27 @@ public class WordCounter {
     /** 供測試或需要重置狀態時清除快取 */
     public static void clearCache() {
         CONTENT_CACHE.clear();
-        FAILED_URLS.clear();
+        FAILED_AT.clear();
+    }
+
+    /** 這個網址是否在不久前抓取失敗過。超過 FAILURE_MEMORY_MS 的紀錄會被清掉。 */
+    static boolean failedRecently(String url, long now) {
+        Long failedAt = FAILED_AT.get(url);
+        if (failedAt == null) {
+            return false;
+        }
+        if (now - failedAt >= FAILURE_MEMORY_MS) {
+            FAILED_AT.remove(url, failedAt);
+            return false;
+        }
+        return true;
+    }
+
+    static void rememberFailure(String url, long now) {
+        if (FAILED_AT.size() >= MAX_CACHE_SIZE) {
+            FAILED_AT.clear();
+        }
+        FAILED_AT.put(url, now);
     }
 
     public String fetchContent() throws IOException {
@@ -62,7 +84,7 @@ public class WordCounter {
         boolean useSharedCache = (this.getClass() == WordCounter.class) && (url != null && !url.isEmpty());
 
         if (useSharedCache) {
-            if (FAILED_URLS.contains(url)) {
+            if (failedRecently(url, System.currentTimeMillis())) {
                 throw new IOException("Previously failed URL (skipped retry): " + url);
             }
             String cached = CONTENT_CACHE.get(url);
@@ -83,11 +105,9 @@ public class WordCounter {
             }
             return fetched;
         } catch (IOException e) {
-            if (useSharedCache) {
-                if (FAILED_URLS.size() >= MAX_CACHE_SIZE) {
-                    FAILED_URLS.clear();
-                }
-                FAILED_URLS.add(url);
+            // 被搜尋的時間上限中斷(執行緒被 interrupt)不是網站的問題,不記成失敗,下次搜尋還會再抓。
+            if (useSharedCache && !Thread.currentThread().isInterrupted()) {
+                rememberFailure(url, System.currentTimeMillis());
             }
             throw e;
         }

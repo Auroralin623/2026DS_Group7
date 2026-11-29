@@ -70,4 +70,18 @@ class PagePrefetcherTest {
 
         assertEquals(pages, overlapped.get());
     }
+
+    @Test
+    void mainPagesAreFetchedBeforeAnySubpage() {
+        WebNode rootA = new WebNode(new WebPage("https://a.example/", "a", new WordCounter("https://a.example/", "")));
+        WebNode subA = new WebNode(new WebPage("https://a.example/1", "a1", new WordCounter("https://a.example/1", "")));
+        rootA.addChild(subA);
+        WebNode rootB = new WebNode(new WebPage("https://b.example/", "b", new WordCounter("https://b.example/", "")));
+        WebNode subB = new WebNode(new WebPage("https://b.example/1", "b1", new WordCounter("https://b.example/1", "")));
+        rootB.addChild(subB);
+
+        List<WebNode> order = PagePrefetcher.fetchOrder(List.of(new WebTree(rootA), new WebTree(rootB)));
+
+        assertEquals(List.of(rootA, rootB, subA, subB), order);
+    }
 }
