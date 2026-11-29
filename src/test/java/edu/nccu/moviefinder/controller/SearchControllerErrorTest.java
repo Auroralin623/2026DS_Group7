@@ -79,4 +79,24 @@ class SearchControllerErrorTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("temporarily unavailable"))));
     }
+
+    @Test
+    void theComparePageReusesTheSearchTheResultPageJustRan() throws Exception {
+        ArrayList<edu.nccu.moviefinder.model.SearchResult> results = new ArrayList<>();
+        results.add(new edu.nccu.moviefinder.model.SearchResult(
+                1, "Reused Result", "https://reuse.example/", 10.0, new java.util.HashMap<>(),
+                new edu.nccu.moviefinder.model.WebTree(edu.nccu.moviefinder.model.WebNode.fixture(
+                        edu.nccu.moviefinder.model.WebPage.fixture(
+                                "https://reuse.example/", "Reused Result", new java.util.HashMap<>(), 10.0),
+                        10.0))));
+        when(searchService.search("reuse me")).thenReturn(results);
+        when(searchService.googleResults(anyString())).thenReturn(new LinkedHashMap<>());
+
+        mvc.perform(get("/search").param("q", "reuse me")).andExpect(status().isOk());
+        mvc.perform(get("/compare").param("q", "Reuse Me"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Reused Result")));
+
+        org.mockito.Mockito.verify(searchService, org.mockito.Mockito.times(1)).search(anyString());
+    }
 }

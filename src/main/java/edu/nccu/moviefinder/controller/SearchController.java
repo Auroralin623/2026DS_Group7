@@ -23,6 +23,7 @@ public class SearchController {
     private static final Logger log = LoggerFactory.getLogger(SearchController.class);
 
     private final SearchService searchService;
+    private final RecentSearches recent = new RecentSearches();
 
     public SearchController(SearchService searchService) {
         this.searchService = searchService;
@@ -47,8 +48,11 @@ public class SearchController {
             return "redirect:/";
         }
         ArrayList<SearchResult> results = new ArrayList<>();
+        List<String> related = List.of();
         try {
-            results = searchService.search(q);
+            RecentSearches.Found found = find(q);
+            results = found.results();
+            related = found.relatedKeywords();
         } catch (SearchUnavailableException e) {
             model.addAttribute("searchError", true);
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
@@ -66,7 +70,7 @@ public class SearchController {
                 ResultPresenter.contributions(results.isEmpty() ? null : results.get(0)));
         model.addAttribute("details", ResultPresenter.details(results));
         model.addAttribute("visible", ResultPresenter.VISIBLE_RESULTS);
-        model.addAttribute("relatedKeywords", results.isEmpty() ? List.of() : relatedKeywords(q));
+        model.addAttribute("relatedKeywords", results.isEmpty() ? List.of() : related);
         return "result";
     }
 
@@ -86,7 +90,7 @@ public class SearchController {
         }
         ArrayList<SearchResult> results = new ArrayList<>();
         try {
-            results = searchService.search(q);
+            results = find(q).results();
         } catch (SearchUnavailableException e) {
             model.addAttribute("resultsError", true);
         }
@@ -99,6 +103,22 @@ public class SearchController {
         model.addAttribute("results", results);
         model.addAttribute("visible", ResultPresenter.VISIBLE_RESULTS);
         return "compare";
+    }
+
+    /** 最近搜過同一個字就用同一份結果,否則搜尋一次並記下來。搜尋失敗或沒有結果時不記。 */
+    private RecentSearches.Found find(String q) {
+        long now = System.currentTimeMillis();
+        RecentSearches.Found found = recent.get(q, now);
+        if (found != null) {
+            return found;
+        }
+        ArrayList<SearchResult> results = searchService.search(q);
+        List<String> related = relatedKeywords(q);
+        // 沒有結果時不記:可能只是剛好所有網頁都抓不到,下次再搜一次比較好
+        if (results.isEmpty()) {
+            return new RecentSearches.Found(results, related, now);
+        }
+        return recent.put(q, results, related, now);
     }
 
     private List<String> relatedKeywords(String q) {
