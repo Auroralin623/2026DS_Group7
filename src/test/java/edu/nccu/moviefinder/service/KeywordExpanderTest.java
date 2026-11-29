@@ -22,6 +22,13 @@ class KeywordExpanderTest {
     }
 
     @Test
+    void chineseQueriesGetChineseMovieTerms() {
+        assertEquals(List.of("友情 電影", "關於友情的電影", "友情 電影 影評"), expander.expand("友情"));
+        // 第二輪會帶著英文的新關鍵字,只要有中文字就仍然用中文的電影用語
+        assertEquals("友情 bride wars 電影", expander.expand("友情 bride wars").get(0));
+    }
+
+    @Test
     void expandAddsMovieContextTerms() {
         assertEquals(List.of("cat movie", "movies about cat", "cat movie review"), expander.expand("cat"));
     }

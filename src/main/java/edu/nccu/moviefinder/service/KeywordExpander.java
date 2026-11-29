@@ -32,6 +32,7 @@ import org.springframework.stereotype.Service;
 public class KeywordExpander {
 
     private static final Pattern ENGLISH_WORD = Pattern.compile("[A-Za-z]{2,}");
+    private static final Pattern HAN_CHARACTER = Pattern.compile("\\p{IsHan}");
     private static final int MAX_DERIVED_KEYWORDS = 3;
     /** Shorter words are almost always noise: "us" also matches the pronoun, "tv", "vs", ... */
     private static final int MIN_TERM_LENGTH = 3;
@@ -49,6 +50,7 @@ public class KeywordExpander {
      * "movies about cat" asks for the theme. Without it the search engine tends to return
      * pages about one film whose title is the query (searching "animals" returned only
      * reviews of a film called Animals).
+     * A query written in Chinese gets Chinese terms: "友情" -> ["友情 電影", "關於友情的電影", "友情 電影 影評"].
      */
     public List<String> expand(String q) {
         if (q == null || q.isBlank()) {
@@ -56,6 +58,14 @@ public class KeywordExpander {
         }
 
         String query = q.trim().replaceAll("\\s+", " ");
+        if (HAN_CHARACTER.matcher(query).find()) {
+            // 中文查詢配中文的電影用語。配英文的 "movie" 時,搜尋引擎多半回英文網頁,
+            // 內文沒有使用者輸入的中文字,計分後幾乎全部被濾掉(搜「友情」只剩 5 個網站)。
+            return List.of(
+                    query + " 電影",
+                    "關於" + query + "的電影",
+                    query + " 電影 影評");
+        }
         return List.of(
                 query + " movie",
                 "movies about " + query,
