@@ -45,7 +45,10 @@ public class KeywordExpander {
 
     /**
      * Adds movie-domain context to a query.
-     * Example: "cat" -> ["cat movie", "cat film", "cat movie review"].
+     * Example: "cat" -> ["cat movie", "movies about cat", "cat movie review"].
+     * "movies about cat" asks for the theme. Without it the search engine tends to return
+     * pages about one film whose title is the query (searching "animals" returned only
+     * reviews of a film called Animals).
      */
     public List<String> expand(String q) {
         if (q == null || q.isBlank()) {
@@ -55,7 +58,7 @@ public class KeywordExpander {
         String query = q.trim().replaceAll("\\s+", " ");
         return List.of(
                 query + " movie",
-                query + " film",
+                "movies about " + query,
                 query + " movie review");
     }
 

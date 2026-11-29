@@ -29,7 +29,7 @@
                 <section class="panel" th:unless="${contributions.isEmpty()}">
                     <div class="panel-head">
                         <h2 th:text="#{panel.score}">Score breakdown</h2>
-                        <span class="info" tabindex="0" th:title="#{panel.scoreInfo}" th:attr="aria-label=#{panel.scoreInfo}">i</span>
+                        <span class="info" tabindex="0" role="note" th:attr="aria-label=#{panel.scoreInfo},data-tip=#{panel.scoreInfo}">i</span>
                     </div>
                     <p class="panel-note" th:text="#{panel.scoreNote}">How each keyword contributes to the top result</p>
                     <ul class="bars">

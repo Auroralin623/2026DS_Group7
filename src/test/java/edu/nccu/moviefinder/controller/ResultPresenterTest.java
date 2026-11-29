@@ -67,6 +67,18 @@ class ResultPresenterTest {
     }
 
     @Test
+    void aThemeListInFirstPlaceIsNotATopMatch() {
+        List<SearchResult> list = results(
+                "List of films about animals - Wikipedia", "https://en.wikipedia.org/wiki/List_of_films_about_animals",
+                "17+ Best Movies About Animals", "https://tme.net/x",
+                "Animals A Movie - Animallot", "https://animallot.com/x",
+                "Animals (2026 film) - Wikipedia", "https://en.wikipedia.org/wiki/Animals_(2026_film)");
+
+        assertEquals(2, ResultPresenter.titleMatches("animals", list));
+        assertFalse(ResultPresenter.isNarrow("animals", list));
+    }
+
+    @Test
     void emptyResultsAreNotNarrow() {
         assertFalse(ResultPresenter.isNarrow("dog", List.of()));
         assertTrue(ResultPresenter.relatedSources(List.of()).isEmpty());

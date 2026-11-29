@@ -29,10 +29,8 @@ public class PagePrefetcher {
         ExecutorService executor = Executors.newFixedThreadPool(THREAD_POOL_SIZE);
         List<Future<?>> futures = new ArrayList<>();
 
-        for (WebTree tree : trees) {
-            if (tree != null && tree.getRoot() != null) {
-                submitFetchTasks(tree.getRoot(), executor, futures);
-            }
+        for (WebNode node : fetchOrder(trees)) {
+            futures.add(executor.submit(() -> fetch(node)));
         }
 
         executor.shutdown();
@@ -49,17 +47,31 @@ public class PagePrefetcher {
         }
     }
 
-    private void submitFetchTasks(WebNode node, ExecutorService executor, List<Future<?>> futures) {
-        if (node == null) {
+    /**
+     * 抓取的先後順序:先排所有網站的主頁,再排子網頁。
+     * 時間上限到的時候被放棄的是排在後面的網頁。主頁沒抓到的網站整個算 0 分,
+     * 子網頁沒抓到只是少一點加分,所以主頁要排在前面。
+     */
+    static List<WebNode> fetchOrder(List<WebTree> trees) {
+        List<WebNode> roots = new ArrayList<>();
+        List<WebNode> subpages = new ArrayList<>();
+        for (WebTree tree : trees) {
+            if (tree != null && tree.getRoot() != null) {
+                roots.add(tree.getRoot());
+                collectDescendants(tree.getRoot(), subpages);
+            }
+        }
+        roots.addAll(subpages);
+        return roots;
+    }
+
+    private static void collectDescendants(WebNode node, List<WebNode> into) {
+        if (node.getChildren() == null) {
             return;
         }
-
-        futures.add(executor.submit(() -> fetch(node)));
-
-        if (node.getChildren() != null) {
-            for (WebNode child : node.getChildren()) {
-                submitFetchTasks(child, executor, futures);
-            }
+        for (WebNode child : node.getChildren()) {
+            into.add(child);
+            collectDescendants(child, into);
         }
     }
 

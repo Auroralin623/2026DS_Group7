@@ -19,6 +19,38 @@ class WebNodeTest {
     }
 
     @Test
+    void aSubpageCountsForAtMostAsMuchAsThePageItself() {
+        WebNode parent = new WebNode(WebPage.fixture("parent", "parent", new HashMap<>(), 10));
+        parent.addChild(WebNode.fixture(WebPage.fixture("huge", "huge", new HashMap<>(), 900), 900));
+        parent.addChild(WebNode.fixture(WebPage.fixture("small", "small", new HashMap<>(), 4), 4));
+
+        parent.setNodeScore();
+
+        // 900 分的子網頁只算 10 分:10 + 0.5 × (10 + 4)
+        assertEquals(17.0, parent.getNodeScore());
+    }
+
+    @Test
+    void subpagesAddNothingWhenThePageItselfScoresNothing() {
+        WebNode parent = new WebNode(WebPage.fixture("parent", "parent", new HashMap<>(), 0));
+        parent.addChild(WebNode.fixture(WebPage.fixture("child", "child", new HashMap<>(), 50), 50));
+
+        parent.setNodeScore();
+
+        assertEquals(0.0, parent.getNodeScore());
+    }
+
+    @Test
+    void negativeSubpagesStillCountAgainstThePage() {
+        WebNode parent = new WebNode(WebPage.fixture("parent", "parent", new HashMap<>(), 10));
+        parent.addChild(WebNode.fixture(WebPage.fixture("tickets", "tickets", new HashMap<>(), -6), -6));
+
+        parent.setNodeScore();
+
+        assertEquals(7.0, parent.getNodeScore());
+    }
+
+    @Test
     void nodeWithoutChildrenGetsItsOwnPageScore() {
         WebNode node = new WebNode(WebPage.fixture("page", "page", new HashMap<>(), 10));
 

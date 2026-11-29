@@ -46,8 +46,9 @@ class WebTreeTest {
 
         tree.setPostOrderScore(keywords());
 
-        assertEquals(2 + 0.5 * 4, child.getNodeScore());
-        assertEquals(1 + 0.5 * 4, tree.getTotalScore());
+        // 孫節點 4 分,但最多只算到子節點自己的 2 分;子節點 3 分,最多只算到根節點自己的 1 分
+        assertEquals(2 + 0.5 * 2, child.getNodeScore());
+        assertEquals(1 + 0.5 * 1, tree.getTotalScore());
     }
 
     @Test

@@ -433,10 +433,15 @@ private void accumulateBreakdown(
     }
 
     for (WebNode child : node.getChildren()) {
+        // 子網頁的分數被上限壓低時,它底下每個關鍵字的貢獻等比例縮小,加總才會等於總分
+        double full = child.getNodeScore();
+        double counted = node.countedScore(child);
+        double share = full == counted ? 1.0 : (full == 0.0 ? 0.0 : counted / full);
+
         accumulateBreakdown(
                 child,
                 kws,
-                discount * WebNode.CHILD_DISCOUNT,
+                discount * WebNode.CHILD_DISCOUNT * share,
                 breakdown);
     }
 }
