@@ -103,8 +103,21 @@ public class SubLinkCrawler {
                 continue;
             }
 
+            // 同一頁的其他分頁或其他排序(只多了 ? 後面的參數):內容和起始網頁幾乎一樣,會被重複計分。
+            // 起始網頁自己就靠參數區分內容時(例如 ?p=123、watch?v=…),參數不同就是不同的頁面,不套用。
+            if (!normalizedBase.contains("?")
+                    && withoutQuery(normalizedAbs).equals(withoutQuery(normalizedBase))) {
+                continue;
+            }
+
             // 過濾非網頁檔案與無電影內容的功能頁面
             String lowerUrl = absUrl.toLowerCase();
+            // 分頁連結,以及維基類網站用 index.php?title=…&from=… 表示的「同一頁的另一種檢視」
+            if (lowerUrl.matches(".*/page/\\d+/?(\\?.*)?$")
+                    || lowerUrl.matches(".*[?&](page|paged|pagefrom|pageuntil|offset)=.*")
+                    || lowerUrl.matches(".*/index\\.php\\?title=[^&]*&.*")) {
+                continue;
+            }
             if (lowerUrl.matches(".*\\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|mp4|css|js)(\\?.*)?$")) {
                 continue;
             }
@@ -137,6 +150,12 @@ public class SubLinkCrawler {
         }
 
         return validLinks;
+    }
+
+    private static String withoutQuery(String url) {
+        int queryIdx = url.indexOf('?');
+        String path = queryIdx == -1 ? url : url.substring(0, queryIdx);
+        return path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
     }
 
     /**

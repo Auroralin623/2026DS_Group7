@@ -106,6 +106,32 @@ class SubLinkCrawlerTest {
     }
 
     @Test
+    void skipsOtherPagesOfTheSameListing() {
+        String base = "https://en.wikipedia.org/wiki/Category:Films_about_friendship";
+        String html = "<main>"
+                + "<a href='/w/index.php?title=Category:Films_about_friendship&from=A'>A</a>"
+                + "<a href='/w/index.php?title=Category:Films_about_friendship&pagefrom=Stand'>next page</a>"
+                + "<a href='/wiki/Category:Films_about_friendship?from=B'>B</a>"
+                + "<a href='/blog/page/2/'>Older posts</a>"
+                + "<a href='/blog?page=3'>3</a>"
+                + "<a href='/wiki/Stand_by_Me_(film)'>Stand by Me</a>"
+                + "</main>";
+
+        assertEquals(
+                List.of("https://en.wikipedia.org/wiki/Stand_by_Me_(film)"),
+                crawler.extractLinks(html, base));
+    }
+
+    @Test
+    void keepsOtherPostsWhenTheSiteTellsPagesApartByParameter() {
+        String html = "<main><a href='/?p=200'>Another post</a></main>";
+
+        assertEquals(
+                List.of("https://films.example.com/?p=200"),
+                crawler.extractLinks(html, "https://films.example.com/?p=100"));
+    }
+
+    @Test
     void skipsAuthorPolicyAndWikiHelpPages() {
         String html = "<article>"
                 + "<a href='/author/jane-doe/'>Jane Doe</a>"
