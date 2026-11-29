@@ -104,7 +104,9 @@ public final class ResultPresenter {
 
     /** 是否像在搜尋某一部電影(而不是廣泛的主題)。是的話,第一名會放大成 Top match。 */
     public static boolean isNarrow(String q, List<SearchResult> results) {
-        return titleMatches(q, results) >= NARROW_MIN_MATCHES;
+        // 第一名自己也要是那部電影。否則會把「List of films about animals」這種主題清單標成 Top match。
+        return titleMatches(q, results) >= NARROW_MIN_MATCHES
+                && titleMatches(q, results.subList(0, 1)) == 1;
     }
 
     /** 第一名以外、來自知名電影網站的結果,每個網站只列一次。 */
