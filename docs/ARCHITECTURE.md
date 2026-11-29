@@ -26,7 +26,7 @@ index.html → SearchController → SearchService.search(q)
 
 ```
 WebPage.score    = Σ count(k_i) × weight(k_i)
-WebNode.nodeScore = webPage.score + 0.5 × Σ child.nodeScore
+WebNode.nodeScore = webPage.score + 0.5 × Σ min(child.nodeScore, webPage.score)
 WebTree.totalScore = root.nodeScore
 ```
 

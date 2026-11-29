@@ -92,14 +92,17 @@ void breakdownHandlesNegativeWeightsAndDeepNodes() {
     HashMap<String, Double> breakdown =
             service.calculateBreakdown(tree, kws);
 
-    assertEquals(11.25, breakdown.get("movie"), 1e-9);
-    assertEquals(-4.0, breakdown.get("ticket"), 1e-9);
+    // 根節點 3 分、子節點(含孫節點)8.5 分。子節點最多只算到根節點的 3 分,
+    // 所以它底下每個關鍵字的貢獻都乘上 3 / 8.5。
+    double share = 3.0 / 8.5;
+    assertEquals(5 + 0.5 * share * 12.5, breakdown.get("movie"), 1e-9);
+    assertEquals(-2 + 0.5 * share * -4.0, breakdown.get("ticket"), 1e-9);
 
     double sum = breakdown.values().stream()
             .mapToDouble(Double::doubleValue)
             .sum();
 
-    assertEquals(7.25, tree.getTotalScore(), 1e-9);
+    assertEquals(4.5, tree.getTotalScore(), 1e-9);
     assertEquals(tree.getTotalScore(), sum, 1e-9);
 }
 

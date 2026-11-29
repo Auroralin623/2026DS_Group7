@@ -25,6 +25,7 @@
             <div class="compare">
                 <section class="panel compare-col">
                     <h2 th:text="#{compare.tavily}">Tavily ranking</h2>
+                    <p class="panel-note" th:text="#{compare.tavilyNote(${q})}">What Tavily returns for “cat” as typed.</p>
                     <p class="notice notice--error notice--small" th:if="${googleError}" role="alert" th:text="#{search.unavailable}">Search is temporarily unavailable.</p>
                     <p class="notice notice--small" th:if="${google.isEmpty() and googleError == null}" th:text="#{compare.none}">No results.</p>
                     <ol class="compare-list" th:unless="${google.isEmpty()}">
@@ -39,6 +40,7 @@
                 </section>
                 <section class="panel compare-col compare-col--ours">
                     <h2 th:text="#{compare.ours}">MovieFinder ranking</h2>
+                    <p class="panel-note" th:text="#{compare.oursNote(${q})}">MovieFinder adds movie terms, searches in two rounds, and ranks by keyword score.</p>
                     <p class="notice notice--error notice--small" th:if="${resultsError}" role="alert" th:text="#{search.unavailable}">Search is temporarily unavailable.</p>
                     <p class="notice notice--small" th:if="${results.isEmpty() and resultsError == null}" th:text="#{compare.none}">No results.</p>
                     <ol class="compare-list" th:unless="${results.isEmpty()}" th:classappend="${results.size() > visible} ? 'is-collapsed'">
