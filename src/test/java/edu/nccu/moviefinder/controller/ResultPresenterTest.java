@@ -161,4 +161,13 @@ class ResultPresenterTest {
         assertEquals(1, ranks.get("https://b.example"));
         assertEquals(2, ranks.get("https://a.example"));
     }
+
+    @Test
+    void cleanQueryTidiesWhatTheUserTyped() {
+        assertEquals("toy story", ResultPresenter.cleanQuery("  toy \t\n story  "));
+        assertEquals("", ResultPresenter.cleanQuery("   "));
+        assertEquals("", ResultPresenter.cleanQuery(null));
+        assertEquals(ResultPresenter.MAX_QUERY_LENGTH, ResultPresenter.cleanQuery("a".repeat(500)).length());
+        assertEquals("<script>alert(1)</script>", ResultPresenter.cleanQuery("<script>alert(1)</script>"));
+    }
 }

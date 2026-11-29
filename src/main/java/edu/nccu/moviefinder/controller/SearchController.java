@@ -42,6 +42,7 @@ public class SearchController {
 
     @GetMapping("/search")
     public String search(@RequestParam(defaultValue = "") String q, Model model, HttpServletResponse response) {
+        q = ResultPresenter.cleanQuery(q);
         if (q.isBlank()) {
             return "redirect:/";
         }
@@ -71,6 +72,7 @@ public class SearchController {
 
     @GetMapping("/compare")
     public String compare(@RequestParam(defaultValue = "") String q, Model model, HttpServletResponse response) {
+        q = ResultPresenter.cleanQuery(q);
         model.addAttribute("active", "compare");
         if (q.isBlank()) {
             return "compare";

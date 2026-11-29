@@ -141,4 +141,11 @@ void limitsDerivedKeywordsToThreePerRound() {
 
     assertEquals(3, derived.size());
 }
+
+    @Test
+    void aSitesOwnNameIsNotARelatedKeyword() {
+        assertEquals(java.util.Set.of("www", "elle", "com"), KeywordExpander.hostWords("https://www.elle.com/tw/movies"));
+        assertTrue(KeywordExpander.hostWords("not a url").isEmpty());
+        assertTrue(KeywordExpander.hostWords(null).isEmpty());
+    }
 }

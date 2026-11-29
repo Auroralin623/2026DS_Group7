@@ -101,7 +101,10 @@ public class KeywordExpander {
                 continue;
             }
 
-            Map<String, Integer> termFrequency = countTerms(content, excludedTerms);
+            // 網站自己的名稱在每一頁都會出現很多次(elle、collider、wazaiii),不是主題相關的詞
+            Set<String> excludedHere = new HashSet<>(excludedTerms);
+            excludedHere.addAll(hostWords(page.getUrl()));
+            Map<String, Integer> termFrequency = countTerms(content, excludedHere);
             if (termFrequency.isEmpty()) {
                 continue;
             }
@@ -159,6 +162,26 @@ public class KeywordExpander {
         }
 
         return result;
+    }
+
+    /** The words in a URL's host name: "https://www.elle.com/tw/x" -> [www, elle, com]. */
+    static Set<String> hostWords(String url) {
+        Set<String> words = new HashSet<>();
+        if (url == null) {
+            return words;
+        }
+        try {
+            String host = java.net.URI.create(url).getHost();
+            if (host != null) {
+                Matcher matcher = ENGLISH_WORD.matcher(host.toLowerCase(Locale.ROOT));
+                while (matcher.find()) {
+                    words.add(matcher.group());
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            // Not a valid URL: nothing to exclude.
+        }
+        return words;
     }
 
     private Map<String, Integer> countTerms(String text, Set<String> excludedTerms) {
