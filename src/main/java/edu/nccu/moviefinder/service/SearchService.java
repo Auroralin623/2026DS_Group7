@@ -131,20 +131,8 @@ for (WebTree tree : secondTrees) {
 trees = new ArrayList<>(merged.values());
 
 
-        // 8. 統一使用更新後的關鍵字重新計分
-        List<WebTree> rescoredTrees = new ArrayList<>();
-
-        for (WebTree tree : trees) {
-            try {
-                tree.setPostOrderScore(kws);
-                rescoredTrees.add(tree);
-            } catch (RuntimeException e) {
-               logger.warn("Failed to rescore tree: {}",
-        tree.getRoot().getWebPage().getUrl(), e);
-            }
-        }
-
-        trees = rescoredTrees;
+        // 8. 兩輪用的是同一組關鍵字,每個網頁在各自那一輪已經計過分,不必再算一次。
+        //    (以前新關鍵字會加進計分,才需要重算;重算會讓計分的時間變成兩倍。)
 
         // 9. 使用 QuickSort 重新排序
         ranker.sort(trees);
@@ -164,6 +152,9 @@ trees = new ArrayList<>(merged.values());
 
     // 幾乎沒有電影用語的網站不列出(例如只是在談「友情」這個詞的百科條目)
     trees = keepTreesAboutFilms(q, kws, trees);
+
+    // 主頁沒抓到內文的網站是 0 分,列出來只會看到一排 0,不列出
+    trees = dropUnscoredTrees(trees);
 
     // 12. 將網站樹轉換成 SearchResult
     for (int i = 0; i < trees.size(); i++) {
@@ -289,6 +280,17 @@ trees = new ArrayList<>(merged.values());
             // 沒有標題(或標題就是網址)時無從判斷,一律保留
             if (title.isEmpty() || title.equals(page.getUrl().toLowerCase(java.util.Locale.ROOT))
                     || seen.add(siteOf(page.getUrl()) + "\n" + title)) {
+                kept.add(tree);
+            }
+        }
+        return kept;
+    }
+
+    /** 去掉總分剛好是 0 的網站(主頁沒抓到內文)。負分的網站是訂票、購物類,照常列出。 */
+    protected List<WebTree> dropUnscoredTrees(List<WebTree> trees) {
+        List<WebTree> kept = new ArrayList<>();
+        for (WebTree tree : trees) {
+            if (tree.getTotalScore() != 0.0) {
                 kept.add(tree);
             }
         }
