@@ -23,7 +23,7 @@ class KeywordExpanderTest {
 
     @Test
     void expandAddsMovieContextTerms() {
-        assertEquals(List.of("cat movie", "cat film", "cat movie review"), expander.expand("cat"));
+        assertEquals(List.of("cat movie", "movies about cat", "cat movie review"), expander.expand("cat"));
     }
 
     @Test
