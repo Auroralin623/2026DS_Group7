@@ -143,6 +143,39 @@ class SearchServiceBuildTreesTest {
     }
 
     @Test
+    void titlesThatNameAnotherKindOfWorkAreRecognised() {
+        assertTrue(SearchService.isAnotherKindOfWork("友情(日本舞台劇)_中文百科全書"));
+        assertTrue(SearchService.isAnotherKindOfWork("友情(任德耀執導兒童劇):主要演員,劇情,榮譽,_中文百科全書"));
+        assertTrue(SearchService.isAnotherKindOfWork("友情（詹雅雯演唱歌曲）"));
+        assertTrue(SearchService.isAnotherKindOfWork("Animals (Pink Floyd album) - Wikipedia"));
+        assertTrue(SearchService.isAnotherKindOfWork("Cats (musical) - Wikipedia"));
+        assertTrue(SearchService.isAnotherKindOfWork("The Lion King (video game)"));
+    }
+
+    @Test
+    void filmsAndOrdinaryTitlesAreKept() {
+        assertEquals(false, SearchService.isAnotherKindOfWork("Friendship (2024 film) - Wikipedia"));
+        assertEquals(false, SearchService.isAnotherKindOfWork("Cats (2019 film) - Wikipedia"));
+        assertEquals(false, SearchService.isAnotherKindOfWork("Mamma Mia! (musical film)"));
+        assertEquals(false, SearchService.isAnotherKindOfWork("真摯的友情:劇情簡介,主要演員,_中文百科全書"));
+        assertEquals(false, SearchService.isAnotherKindOfWork("Playing With Fire (2019) | Rotten Tomatoes"));
+        assertEquals(false, SearchService.isAnotherKindOfWork("10 Best Movies Based on a Novel"));
+        assertEquals(false, SearchService.isAnotherKindOfWork("Best Dog Movies (Display Edition)"));
+        assertEquals(false, SearchService.isAnotherKindOfWork(null));
+    }
+
+    @Test
+    void otherKindsOfWorkAreLeftOutOfTheResults() {
+        List<WebTree> trees = List.of(
+                scoredTree("https://a.example/1", "友情(日本舞台劇)_中文百科全書", 360),
+                scoredTree("https://a.example/2", "真摯的友情:劇情簡介,主要演員,_中文百科全書", 207));
+
+        List<WebTree> kept = service(new SubLinkCrawler(5)).dropOtherKindsOfWork(trees);
+
+        assertEquals(List.of("https://a.example/2"), kept.stream().map(t -> t.getRoot().getWebPage().getUrl()).toList());
+    }
+
+    @Test
     void noResultsMeansNoTrees() {
         assertTrue(service(new SubLinkCrawler(5)).buildTrees(new LinkedHashMap<>()).isEmpty());
     }

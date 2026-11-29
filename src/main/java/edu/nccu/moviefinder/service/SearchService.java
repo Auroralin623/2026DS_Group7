@@ -156,6 +156,9 @@ trees = new ArrayList<>(merged.values());
     // 11. 同一個網站上標題完全相同的結果只留分數最高的一筆(同一篇文章的不同網址)
     trees = dropRepeatedTitlesOnSameSite(trees);
 
+    // 標題註明是舞台劇、歌曲、小說等其他作品的條目不列出(例如「友情(日本舞台劇)」)
+    trees = dropOtherKindsOfWork(trees);
+
     // 幾乎沒有電影用語的網站不列出(例如只是在談「友情」這個詞的百科條目)
     trees = keepTreesAboutFilms(q, kws, trees);
 
@@ -178,6 +181,42 @@ trees = new ArrayList<>(merged.values());
     return results;
 }
 
+
+    /**
+     * 標題括號裡註明「這不是電影」的字。百科類網站用括號區分同名的作品:
+     * 「友情(日本舞台劇)」「Animals (Pink Floyd album)」。這些頁面會把搜尋字重複很多次,
+     * 分數很高,但使用者要找的是電影。括號裡同時有 film、電影 的(例如 musical film)不算。
+     */
+    private static final java.util.regex.Pattern OTHER_WORK_IN_TITLE = java.util.regex.Pattern.compile(
+            "[(（]([^()（）]*(?:舞台劇|舞台剧|兒童劇|儿童剧|話劇|话剧|音樂劇|音乐剧|歌曲|單曲|单曲|專輯|专辑|小說|小说|漫畫|漫画|遊戲|游戏"
+                    + "|\\b(?:song|album|novel|band|play|musical|soundtrack|video game)\\b)[^()（）]*)[)）]",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern FILM_WORD = java.util.regex.Pattern.compile(
+            "film|movie|電影|电影", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    static boolean isAnotherKindOfWork(String title) {
+        if (title == null) {
+            return false;
+        }
+        java.util.regex.Matcher matcher = OTHER_WORK_IN_TITLE.matcher(title);
+        while (matcher.find()) {
+            if (!FILM_WORD.matcher(matcher.group(1)).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 去掉標題註明是其他種類作品的網站,順序不變。 */
+    protected List<WebTree> dropOtherKindsOfWork(List<WebTree> trees) {
+        List<WebTree> kept = new ArrayList<>();
+        for (WebTree tree : trees) {
+            if (!isAnotherKindOfWork(tree.getRoot().getWebPage().getTitle())) {
+                kept.add(tree);
+            }
+        }
+        return kept;
+    }
 
     /** 電影用語(keywords.csv 裡權重為正的字)至少要佔網站分數的這個比例,否則不列出。 */
     static final double MIN_FILM_SHARE = 0.05;
