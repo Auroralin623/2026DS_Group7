@@ -60,4 +60,25 @@ class KeywordListTest {
         assertEquals(List.of("кот"), KeywordList.userTerms("кот фильм"));
         assertEquals(List.of("友情"), KeywordList.userTerms("友情 电影"));
     }
+
+    @Test
+    void filmPagesScoreHigherInEveryLanguage() throws java.io.IOException {
+        // 每一列:查詢、電影相關的網頁、只提到查詢字的網頁
+        String[][] cases = {
+            {"ねこ", "ねこ 映画 レビュー あらすじ", "ねこ ごはん"},
+            {"고양이", "고양이 영화 리뷰 감독 줄거리", "고양이 사료"},
+            {"แมว", "แมว หนัง รีวิว ผู้กำกับ เรื่องย่อ", "แมว อาหาร"},
+            {"кот", "кот фильма рецензия режиссёр сюжет", "кот корм"},
+        };
+        for (String[] c : cases) {
+            assertTrue(score(c[0], c[1]) > score(c[0], c[2]), c[0] + ": " + c[1] + " vs " + c[2]);
+        }
+    }
+
+    private static double score(String query, String content) throws java.io.IOException {
+        WebPage page = new WebPage("https://example.com", "t",
+                new edu.nccu.moviefinder.service.WordCounter("https://example.com", content));
+        page.setScore(KeywordList.defaultsFor(query));
+        return page.getScore();
+    }
 }
