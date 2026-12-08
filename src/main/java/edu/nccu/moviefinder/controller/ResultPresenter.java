@@ -76,17 +76,27 @@ public final class ResultPresenter {
         return null;
     }
 
-    /** 搜尋字串的長度上限。搜尋引擎對太長的查詢會回錯誤,畫面會變成「搜尋暫時無法使用」。 */
+    /** 搜尋字串的長度上限(字數,emoji 算一個字)。搜尋引擎對太長的查詢會回錯誤,畫面會變成「搜尋暫時無法使用」。 */
     public static final int MAX_QUERY_LENGTH = 100;
 
-    /** 整理使用者輸入的字串:去掉頭尾空白和控制字元、把連續空白合成一個、超過長度上限就截斷。 */
+    /**
+     * 整理使用者輸入的字串:
+     * - NFKC 正規化,全形 ｃａｔ 和 cat、分開打的 e + ́ 和 é 視為相同;
+     * - 刪掉看不見的格式字元(零寬空白 U+200B、BOM),否則 c​at 看起來是 cat 卻什麼都比對不到;
+     * - 控制字元換成空白、去掉頭尾空白、把連續空白合成一個;
+     * - 超過長度上限就截斷,但不會把 emoji 這類兩個 char 的字切成一半。
+     */
     public static String cleanQuery(String q) {
         if (q == null) {
             return "";
         }
-        String cleaned = q.replaceAll("\\p{Cntrl}", " ").trim().replaceAll("\\s+", " ");
-        if (cleaned.length() > MAX_QUERY_LENGTH) {
-            cleaned = cleaned.substring(0, MAX_QUERY_LENGTH).trim();
+        String cleaned = edu.nccu.moviefinder.service.TextScripts.normalize(q)
+                .replaceAll("\\p{Cf}", "")
+                .replaceAll("\\p{Cntrl}", " ")
+                .trim()
+                .replaceAll("\\s+", " ");
+        if (cleaned.codePointCount(0, cleaned.length()) > MAX_QUERY_LENGTH) {
+            cleaned = cleaned.substring(0, cleaned.offsetByCodePoints(0, MAX_QUERY_LENGTH)).trim();
         }
         return cleaned;
     }

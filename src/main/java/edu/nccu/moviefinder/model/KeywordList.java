@@ -36,7 +36,8 @@ public class KeywordList {
      */
     private static final Set<String> FILLER_TERMS = Set.of(
             "a", "an", "the", "of", "and", "or", "in", "on", "at", "to", "for", "with", "about", "by", "from",
-            "is", "are", "movie", "movies", "film", "films", "電影", "影片", "的");
+            "is", "are", "movie", "movies", "film", "films", "電影", "电影", "影片", "的",
+            "映画", "영화", "фильм", "фильмы", "фильма");
 
     /**
      * 查詢字串裡要拿來計分的詞:轉成小寫、去掉頭尾的標點(例如 "cats!"、"「友情」")、

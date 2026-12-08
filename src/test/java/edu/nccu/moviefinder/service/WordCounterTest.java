@@ -65,4 +65,39 @@ class WordCounterTest {
         assertEquals(1, count("Amélie is a French film", "amélie"));
         assertEquals(2, count("友情是什麼?這就是友情。", "友情"));
     }
+
+    @Test
+    void spacedLanguagesMatchWholeWordsOnly() throws IOException {
+        // кот = cat, котлета = cutlet
+        assertEquals(1, count("Кот и котлета", "кот"));
+        assertEquals(1, count("Amélie, amélies", "amélie"));
+    }
+
+    @Test
+    void koreanAndJapaneseMatchInsideLongerRuns() throws IOException {
+        // 韓文的助詞直接接在名詞後面(고양이가),日文沒有空格,都不能要求完整單字
+        assertEquals(2, count("고양이가 좋아. 고양이 영화", "고양이"));
+        assertEquals(2, count("猫の映画とねこ映画、猫が好き", "猫"));
+        assertEquals(2, count("ねこの映画、ねこ", "ねこ"));
+    }
+
+    @Test
+    void englishNextToChineseStillCounts() throws IOException {
+        assertEquals(1, count("我的cat很可愛", "cat"));
+    }
+
+    @Test
+    void fullWidthAndDecomposedTextMatchTheirUsualForm() throws IOException {
+        assertEquals(1, count("ｃａｔ lovers", "cat"));
+        assertEquals(1, count("cat lovers", "ｃａｔ"));
+        // e 加上結合用的重音符號(U+0301),看起來和 é 一樣
+        assertEquals(1, count("Ame\u0301lie is French", "amélie"));
+    }
+
+    @Test
+    void lettersOutsideTheBasicPlaneAreWordCharacters() throws IOException {
+        // 𐌰 是哥德字母,佔兩個 char(surrogate pair),緊接在前面時 cat 不是完整單字
+        assertEquals(0, count("\uD800\uDF30cat", "cat"));
+        assertEquals(1, count("😀cat😀", "cat"));
+    }
 }

@@ -170,4 +170,20 @@ class ResultPresenterTest {
         assertEquals(ResultPresenter.MAX_QUERY_LENGTH, ResultPresenter.cleanQuery("a".repeat(500)).length());
         assertEquals("<script>alert(1)</script>", ResultPresenter.cleanQuery("<script>alert(1)</script>"));
     }
+
+    @Test
+    void cleanQueryFoldsFullWidthAndInvisibleCharacters() {
+        assertEquals("cat", ResultPresenter.cleanQuery("ｃａｔ"));
+        assertEquals("cat", ResultPresenter.cleanQuery("c\u200Bat"));
+        assertEquals("cat", ResultPresenter.cleanQuery("\uFEFFcat"));
+        assertEquals("amélie", ResultPresenter.cleanQuery("ame\u0301lie"));
+        assertEquals("a b", ResultPresenter.cleanQuery("a\u3000b"));
+    }
+
+    @Test
+    void cleanQueryNeverCutsACharacterInHalf() {
+        String cleaned = ResultPresenter.cleanQuery("😀".repeat(200));
+        assertEquals(ResultPresenter.MAX_QUERY_LENGTH, cleaned.codePointCount(0, cleaned.length()));
+        assertFalse(Character.isHighSurrogate(cleaned.charAt(cleaned.length() - 1)));
+    }
 }

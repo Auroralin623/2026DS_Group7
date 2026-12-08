@@ -191,4 +191,159 @@ void limitsDerivedKeywordsToThreePerRound() {
         assertFalse(names.contains("咖啡廳"), names.toString());
         assertTrue(names.contains("閨密"), names.toString());
     }
+
+    @Test
+    void japaneseQueriesGetJapaneseMovieTerms() {
+        assertEquals(List.of("ねこ 映画", "ねこの映画", "ねこ 映画 レビュー"), expander.expand("ねこ"));
+        assertEquals("ネコ 映画", expander.expand("ネコ").get(0));
+    }
+
+    @Test
+    void koreanQueriesGetKoreanMovieTerms() {
+        assertEquals(List.of("고양이 영화", "고양이에 관한 영화", "고양이 영화 리뷰"), expander.expand("고양이"));
+    }
+
+    @Test
+    void russianQueriesGetRussianMovieTerms() {
+        assertEquals(List.of("кот фильм", "фильмы про кот", "кот фильм обзор"), expander.expand("кот"));
+    }
+
+    @Test
+    void otherScriptsKeepTheQueryAsTyped() {
+        // 沒有對應語言的文字(泰文、阿拉伯文…)至少要有一個原文查詢,否則只會搜到英文網頁
+        assertTrue(expander.expand("แมว").contains("แมว"));
+        assertTrue(expander.expand("قطة").contains("قطة"));
+    }
+
+    @Test
+    void accentedAndCyrillicPagesGiveWholeWords() {
+        List<Keyword> derived = expander.deriveKeywords(List.of(
+                page("Amélie est un film. Amélie à Montmartre, Amélie Poulain."),
+                page("Le fabuleux destin d'Amélie à Montmartre."),
+                page("Amélie Poulain, Montmartre")), "paris");
+
+        List<String> names = derived.stream().map(Keyword::getName).toList();
+        assertTrue(names.contains("amélie"), names.toString());
+        assertFalse(names.contains("lie"), names.toString());
+
+        List<String> russian = expander.deriveKeywords(List.of(
+                page("кошка и собака, кошка дома"),
+                page("кошка и собака"),
+                page("собака кошка")), "кот").stream().map(Keyword::getName).toList();
+        assertTrue(russian.contains("кошка"), russian.toString());
+        assertTrue(russian.contains("собака"), russian.toString());
+    }
+
+    @Test
+    void japaneseQueriesGetJapaneseRelatedKeywords() {
+        List<Keyword> derived = expander.deriveKeywords(List.of(
+                page("ねこの映画。猫好きにおすすめ。ジブリの猫の恩返し、ジブリ作品。"),
+                page("おすすめのねこ映画:猫の恩返し、ジブリ。"),
+                page("ジブリの猫の恩返しはねこ映画の名作。")), "ねこ");
+
+        List<String> names = derived.stream().map(Keyword::getName).toList();
+        assertTrue(names.contains("ジブリ"), names.toString());
+        for (String name : names) {
+            assertFalse(name.contains("映画"), name);
+            assertFalse(name.contains("の"), name);
+        }
+    }
+
+    @Test
+    void englishQueriesDoNotPickChineseRunsAsWords() {
+        List<Keyword> derived = expander.deriveKeywords(List.of(
+                page("chef 這是一段很長的中文 chef recipe"),
+                page("chef 這是一段很長的中文 recipe"),
+                page("chef 這是一段很長的中文")), "cooking");
+
+        for (Keyword keyword : derived) {
+            assertFalse(keyword.getName().contains("中文"), keyword.getName());
+        }
+    }
+
+    @Test
+    void emptyOrSymbolOnlyQueriesDoNotBreak() {
+        assertTrue(expander.expand("😀").size() > 0);
+        expander.deriveKeywords(List.of(page("anything")), "😀");
+        expander.deriveKeywords(List.of(page("anything")), "");
+    }
+
+    @Test
+    void koreanRelatedKeywordsLeaveOutTheQueryWithAParticle() {
+        List<Keyword> derived = expander.deriveKeywords(List.of(
+                page("고양이가 나오는 영화. 집사 이야기, 고양이를 사랑하는 집사"),
+                page("고양이와 집사의 영화, 집사 추천"),
+                page("고양이가 귀여운 영화 집사")), "고양이");
+
+        List<String> names = derived.stream().map(Keyword::getName).toList();
+        assertTrue(names.contains("집사"), names.toString());
+        for (String name : names) {
+            assertFalse(name.contains("고양이"), name);
+            assertFalse(name.equals("영화"), name);
+        }
+    }
+
+    @Test
+    void rareHanCharactersAreNeverCutInHalf() {
+        // 𠀋 是 CJK 擴充 B 區的字,佔兩個 char;切 n-gram 時不能只拿到其中一半
+        String text = "\uD840\uDC0B閨密青春";
+        for (String gram : expander.countChineseGrams(text, List.of(), KeywordExpander.HAN_RUN).keySet()) {
+            assertFalse(Character.isLowSurrogate(gram.charAt(0)), gram);
+            assertFalse(Character.isHighSurrogate(gram.charAt(gram.length() - 1)), gram);
+        }
+    }
+
+    @Test
+    void katakanaWordsAreKeptWholeAndMatchTheHiraganaQuery() {
+        // 真實搜尋「ねこ」時得到 リー、ター(ストーリー、キャラクター 的片段)和 ネコ(搜尋字本身)
+        List<Keyword> derived = expander.deriveKeywords(List.of(
+                page("ネコのストーリー、カテゴリー、ギャラリー。キャラクター、センター、ネコ。ジブリ"),
+                page("ストーリー カテゴリー ギャラリー キャラクター センター ツイッター ネコ ネコ ジブリ"),
+                page("ネコ ネコ ストーリー カテゴリー メモリー キャラクター センター ジブリ")), "ねこ");
+
+        List<String> names = derived.stream().map(Keyword::getName).toList();
+        assertFalse(names.contains("リー"), names.toString());
+        assertFalse(names.contains("ター"), names.toString());
+        assertFalse(names.contains("ネコ"), names.toString());
+        assertTrue(names.contains("ジブリ"), names.toString());
+    }
+
+    @Test
+    void koreanFunctionWordsAreNotRelatedKeywords() {
+        // 真實搜尋「고양이」時得到 다른(其他)、대한(關於)、가장(最)
+        List<Keyword> derived = expander.deriveKeywords(List.of(
+                page("다른 영화 대한 이야기 가장 좋은 집사 다른 대한 가장"),
+                page("다른 대한 가장 집사"),
+                page("다른 대한 가장 집사")), "고양이");
+
+        List<String> names = derived.stream().map(Keyword::getName).toList();
+        assertTrue(names.contains("집사"), names.toString());
+        for (String functionWord : List.of("다른", "대한", "가장")) {
+            assertFalse(names.contains(functionWord), names.toString());
+        }
+    }
+
+    @Test
+    void koreanParticlesAreStrippedAndCommonFormsIgnored() {
+        // 真實搜尋「고양이」第二次得到 아니라(不是)、나오는(出現的)、하지만(但是)
+        List<Keyword> derived = expander.deriveKeywords(List.of(
+                page("아니라 나오는 하지만 집사는 아니라 나오는 하지만"),
+                page("아니라 나오는 하지만 집사가"),
+                page("아니라 나오는 하지만 집사를")), "고양이");
+
+        List<String> names = derived.stream().map(Keyword::getName).toList();
+        assertEquals(List.of("집사"), names);
+    }
+
+    @Test
+    void russianInflectedFormsOfTheQueryAreTheQuery() {
+        // 真實搜尋「кот」得到 кота(кот 的屬格)
+        List<Keyword> derived = expander.deriveKeywords(List.of(
+                page("кота коту котом коты котов кошка"),
+                page("кота котом кошка"),
+                page("кота коты кошка")), "кот");
+
+        List<String> names = derived.stream().map(Keyword::getName).toList();
+        assertEquals(List.of("кошка"), names);
+    }
 }

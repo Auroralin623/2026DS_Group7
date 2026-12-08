@@ -52,4 +52,12 @@ class KeywordListTest {
                 .filter(k -> k.getName().equals("cat")).count();
         assertEquals(1, cats);
     }
+
+    @Test
+    void movieWordsInOtherLanguagesAreNotUserTerms() {
+        assertEquals(List.of("ねこ"), KeywordList.userTerms("ねこ 映画"));
+        assertEquals(List.of("고양이"), KeywordList.userTerms("고양이 영화"));
+        assertEquals(List.of("кот"), KeywordList.userTerms("кот фильм"));
+        assertEquals(List.of("友情"), KeywordList.userTerms("友情 电影"));
+    }
 }
