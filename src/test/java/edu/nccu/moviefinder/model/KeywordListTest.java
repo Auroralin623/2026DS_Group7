@@ -75,6 +75,13 @@ class KeywordListTest {
         }
     }
 
+    @Test
+    void thaiBookIsNotCountedAsMovie() throws java.io.IOException {
+        // หนังสือ(書)裡面有 หนัง(電影),真實搜尋 แมว 時第一名是一篇講貓的書的文章
+        assertEquals(score("แมว", "แมว อาหาร"), score("แมว", "แมว หนังสือ ดูหนังสือ"));
+        assertTrue(score("แมว", "แมว โรงหนัง ตัวอย่างหนัง") > score("แมว", "แมว อาหาร"));
+    }
+
     private static double score(String query, String content) throws java.io.IOException {
         WebPage page = new WebPage("https://example.com", "t",
                 new edu.nccu.moviefinder.service.WordCounter("https://example.com", content));
