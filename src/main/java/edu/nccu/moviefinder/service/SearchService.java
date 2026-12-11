@@ -270,6 +270,24 @@ trees = new ArrayList<>(merged.values());
         return kept;
     }
 
+    /** 標題結尾的網站名稱前面的分隔符號:「郁芳 - 維基百科」「影評 | 如履的電影筆記」。 */
+    private static final java.util.regex.Pattern SITE_NAME_SEPARATOR =
+            java.util.regex.Pattern.compile("\\s+[-|–—]\\s+|｜");
+
+    /**
+     * 標題去掉結尾的網站名稱:「郁芳 - 维基百科，自由的百科全书」→「郁芳」。
+     * 同一篇條目的簡體版和繁體版只差在網站名稱的寫法,去掉後才認得出是同一篇。
+     */
+    static String articleTitle(String title) {
+        java.util.regex.Matcher matcher = SITE_NAME_SEPARATOR.matcher(title);
+        int lastSeparator = -1;
+        while (matcher.find()) {
+            lastSeparator = matcher.start();
+        }
+        String article = lastSeparator > 0 ? title.substring(0, lastSeparator).trim() : title;
+        return article.isEmpty() ? title : article;
+    }
+
     /** trees 已依分數由高到低排序,所以每組重複中留下的是分數最高的那一筆。 */
     protected List<WebTree> dropRepeatedTitlesOnSameSite(List<WebTree> trees) {
         java.util.HashSet<String> seen = new java.util.HashSet<>();
@@ -279,7 +297,7 @@ trees = new ArrayList<>(merged.values());
             String title = page.getTitle() == null ? "" : page.getTitle().trim().toLowerCase(java.util.Locale.ROOT);
             // 沒有標題(或標題就是網址)時無從判斷,一律保留
             if (title.isEmpty() || title.equals(page.getUrl().toLowerCase(java.util.Locale.ROOT))
-                    || seen.add(siteOf(page.getUrl()) + "\n" + title)) {
+                    || seen.add(siteOf(page.getUrl()) + "\n" + articleTitle(title))) {
                 kept.add(tree);
             }
         }

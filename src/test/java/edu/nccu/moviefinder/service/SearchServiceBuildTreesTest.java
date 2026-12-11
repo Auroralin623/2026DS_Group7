@@ -130,6 +130,25 @@ class SearchServiceBuildTreesTest {
     }
 
     @Test
+    void simplifiedAndTraditionalCopiesOfOneArticleAreListedOnce() {
+        // 真實搜尋「郁方」:同一篇維基百科條目的簡體版和繁體版,只差在網站名稱的寫法
+        List<WebTree> trees = List.of(
+                scoredTree("https://zh.wikipedia.org/wiki/%E9%83%81%E6%96%B9?oldformat=t",
+                        "郁芳 - 维基百科，自由的百科全书", 214),
+                scoredTree("https://zh.wikipedia.org/zh-hant/%E9%83%81%E8%8A%B3",
+                        "郁芳 - 維基百科，自由的百科全書", 209),
+                scoredTree("https://looryfilm.tw/tag/x", "郁方 彙整 - 如履的電影筆記", 150),
+                scoredTree("https://looryfilm.tw/?p=1", "【影評】郁方主演的電影 | 如履的電影筆記", 140));
+
+        List<WebTree> kept = service(new SubLinkCrawler(5)).dropRepeatedTitlesOnSameSite(trees);
+
+        assertEquals(
+                List.of("https://zh.wikipedia.org/wiki/%E9%83%81%E6%96%B9?oldformat=t",
+                        "https://looryfilm.tw/tag/x", "https://looryfilm.tw/?p=1"),
+                kept.stream().map(t -> t.getRoot().getWebPage().getUrl()).toList());
+    }
+
+    @Test
     void differentArticlesOrDifferentSitesAreAllKept() {
         List<WebTree> trees = List.of(
                 scoredTree("https://en.wikipedia.org/wiki/The_Animals_Film", "The Animals Film - Wikipedia", 500),
