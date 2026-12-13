@@ -81,14 +81,21 @@ public LinkedHashMap<String, String> query(String q) throws IOException {
     return results;
 }
 
+    /** 送給 Tavily 的參數。safe_search 讓 Tavily 濾掉色情等成人網站(Tavily 官方參數,basic 搜尋可用)。 */
+    Map<String, Object> requestBody(String q) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("query", q);
+        body.put("max_results", Math.max(1, Math.min(MAX_RESULTS_LIMIT, maxResults)));
+        body.put("safe_search", true);
+        return body;
+    }
+
    protected LinkedHashMap<String, String> fetchFromTavily(String q) throws IOException {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalStateException("Tavily API key is missing. Set the TAVILY_API_KEY environment variable.");
         }
 
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("query", q);
-        body.put("max_results", Math.max(1, Math.min(MAX_RESULTS_LIMIT, maxResults)));
+        Map<String, Object> body = requestBody(q);
 
         HttpRequest request = HttpRequest.newBuilder(ENDPOINT)
                 .timeout(TIMEOUT)

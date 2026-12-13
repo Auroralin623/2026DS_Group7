@@ -19,6 +19,8 @@ public class WordCounter {
 
     private static final int MAX_CACHE_SIZE = 500;
     private static final ConcurrentHashMap<String, String> CONTENT_CACHE = new ConcurrentHashMap<>();
+    /** 網頁自己宣告的正式網址(<link rel="canonical">)。同一篇文章的不同網址會指向同一個正式網址。 */
+    private static final ConcurrentHashMap<String, String> CANONICAL_URLS = new ConcurrentHashMap<>();
     /** 抓取失敗的網址和失敗的時間。只在 FAILURE_MEMORY_MS 內不重試,之後會再試一次。 */
     private static final ConcurrentHashMap<String, Long> FAILED_AT = new ConcurrentHashMap<>();
     /** 記住失敗多久。太短會在同一次搜尋的兩輪裡重複等同一個壞網站,太長則網站恢復了也抓不到。 */
@@ -51,6 +53,7 @@ public class WordCounter {
     /** 供測試或需要重置狀態時清除快取 */
     public static void clearCache() {
         CONTENT_CACHE.clear();
+        CANONICAL_URLS.clear();
         FAILED_AT.clear();
     }
 
@@ -84,8 +87,26 @@ public class WordCounter {
                 .header("Accept-Language", "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7")
                 .timeout(4000)
                 .get();
+        String canonical = canonicalUrlIn(doc);
+        if (canonical != null && url != null) {
+            if (CANONICAL_URLS.size() >= MAX_CACHE_SIZE) {
+                CANONICAL_URLS.clear();
+            }
+            CANONICAL_URLS.put(url, canonical);
+        }
         this.content = doc.text();
         return this.content;
+    }
+
+    /** 網頁 <link rel="canonical"> 的絕對網址;沒有時回傳 null。 */
+    static String canonicalUrlIn(Document doc) {
+        String href = doc.select("link[rel=canonical]").attr("abs:href");
+        return href.isBlank() ? null : href;
+    }
+
+    /** 抓過的網頁宣告的正式網址;沒抓過或網頁沒宣告時回傳 null。 */
+    public static String canonicalUrlOf(String url) {
+        return url == null ? null : CANONICAL_URLS.get(url);
     }
 
     public String getContent() throws IOException {

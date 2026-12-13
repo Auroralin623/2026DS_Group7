@@ -210,6 +210,42 @@ class SearchServiceBuildTreesTest {
     }
 
     @Test
+    void wikipediaCopiesInBothScriptsWithDifferentTitlesAreListedOnce() {
+        // 真實搜尋「cat 貓 ねこ」:《貓的報恩》的繁體版和簡體版連標題的字都不同,
+        // 但兩頁的 canonical 網址指向同一篇條目
+        String traditional = "https://zh.wikipedia.org/zh-tw/%E8%B2%93%E7%9A%84%E5%A0%B1%E6%81%A9";
+        String simplified = "https://zh.wikipedia.org/zh-cn/%E7%8C%AB%E7%9A%84%E6%8A%A5%E6%81%A9";
+        SearchService service = new SearchService(null, null, new SubLinkCrawler(5), null, null) {
+            @Override
+            protected String canonicalUrlOf(String url) {
+                // 和真實網頁一樣:繁體頁指向 /wiki/,簡體頁指向自己
+                return url.equals(traditional)
+                        ? "https://zh.wikipedia.org/wiki/%E7%8C%AB%E7%9A%84%E6%8A%A5%E6%81%A9"
+                        : url;
+            }
+        };
+        List<WebTree> trees = List.of(
+                scoredTree(traditional, "貓的報恩 - 維基百科，自由的百科全書", 300),
+                scoredTree(simplified, "猫的报恩 - 维基百科，自由的百科全书", 290),
+                scoredTree("https://zh.wikipedia.org/zh-tw/%E8%B2%93", "貓 - 維基百科，自由的百科全書", 100));
+
+        List<WebTree> kept = service.dropSameArticleOnSiblingSites(trees);
+
+        assertEquals(List.of(traditional, "https://zh.wikipedia.org/zh-tw/%E8%B2%93"),
+                kept.stream().map(t -> t.getRoot().getWebPage().getUrl()).toList());
+    }
+
+    @Test
+    void encodedAndUnencodedAddressesOfOneArticleMatch() {
+        assertEquals(SearchService.articleKey("https://zh.wikipedia.org/wiki/%E7%8C%AB%E7%9A%84%E6%8A%A5%E6%81%A9"),
+                SearchService.articleKey("https://zh.wikipedia.org/wiki/猫的报恩"));
+        assertEquals(SearchService.articleKey("https://zh.wikipedia.org/wiki/%E7%8C%AB%E7%9A%84%E6%8A%A5%E6%81%A9"),
+                SearchService.articleKey("https://zh.m.wikipedia.org/zh-hans/%E7%8C%AB%E7%9A%84%E6%8A%A5%E6%81%A9"));
+        // 維基百科的每個路徑都是一篇條目,一個字的條目「貓」也要比對
+        assertEquals("wikipedia.org/wiki/猫", SearchService.articleKey("https://zh.wikipedia.org/zh-cn/%E7%8C%AB"));
+    }
+
+    @Test
     void differentArticlesAndShortSharedPathsAreKept() {
         List<WebTree> trees = List.of(
                 // 同一個部落格平台上兩個人的文章

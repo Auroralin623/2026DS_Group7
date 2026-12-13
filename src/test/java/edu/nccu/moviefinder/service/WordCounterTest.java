@@ -9,6 +9,15 @@ import org.junit.jupiter.api.Test;
 
 class WordCounterTest {
 
+    @Test
+    void canonicalAddressIsReadFromThePage() {
+        org.jsoup.nodes.Document doc = org.jsoup.Jsoup.parse(
+                "<html><head><link rel=\"canonical\" href=\"/wiki/%E7%8C%AB\"></head><body>x</body></html>",
+                "https://zh.wikipedia.org/zh-tw/%E8%B2%93");
+        assertEquals("https://zh.wikipedia.org/wiki/%E7%8C%AB", WordCounter.canonicalUrlIn(doc));
+        assertEquals(null, WordCounter.canonicalUrlIn(org.jsoup.Jsoup.parse("<p>no link</p>", "https://a.example/")));
+    }
+
     private static int count(String content, String keyword) throws IOException {
         return new WordCounter("https://example.com", content).countKeyword(keyword);
     }
