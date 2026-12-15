@@ -130,6 +130,25 @@ class SearchServiceBuildTreesTest {
     }
 
     @Test
+    void simplifiedAndTraditionalCopiesOfOneArticleAreListedOnce() {
+        // 真實搜尋「郁方」:同一篇維基百科條目的簡體版和繁體版,只差在網站名稱的寫法
+        List<WebTree> trees = List.of(
+                scoredTree("https://zh.wikipedia.org/wiki/%E9%83%81%E6%96%B9?oldformat=t",
+                        "郁芳 - 维基百科，自由的百科全书", 214),
+                scoredTree("https://zh.wikipedia.org/zh-hant/%E9%83%81%E8%8A%B3",
+                        "郁芳 - 維基百科，自由的百科全書", 209),
+                scoredTree("https://looryfilm.tw/tag/x", "郁方 彙整 - 如履的電影筆記", 150),
+                scoredTree("https://looryfilm.tw/?p=1", "【影評】郁方主演的電影 | 如履的電影筆記", 140));
+
+        List<WebTree> kept = service(new SubLinkCrawler(5)).dropRepeatedTitlesOnSameSite(trees);
+
+        assertEquals(
+                List.of("https://zh.wikipedia.org/wiki/%E9%83%81%E6%96%B9?oldformat=t",
+                        "https://looryfilm.tw/tag/x", "https://looryfilm.tw/?p=1"),
+                kept.stream().map(t -> t.getRoot().getWebPage().getUrl()).toList());
+    }
+
+    @Test
     void differentArticlesOrDifferentSitesAreAllKept() {
         List<WebTree> trees = List.of(
                 scoredTree("https://en.wikipedia.org/wiki/The_Animals_Film", "The Animals Film - Wikipedia", 500),
@@ -188,6 +207,42 @@ class SearchServiceBuildTreesTest {
         assertEquals(
                 List.of("https://tc.tgcchinese.org/article/11-movies-male-friendship", "https://womany.net/read/article/3003"),
                 kept.stream().map(t -> t.getRoot().getWebPage().getUrl()).toList());
+    }
+
+    @Test
+    void wikipediaCopiesInBothScriptsWithDifferentTitlesAreListedOnce() {
+        // 真實搜尋「cat 貓 ねこ」:《貓的報恩》的繁體版和簡體版連標題的字都不同,
+        // 但兩頁的 canonical 網址指向同一篇條目
+        String traditional = "https://zh.wikipedia.org/zh-tw/%E8%B2%93%E7%9A%84%E5%A0%B1%E6%81%A9";
+        String simplified = "https://zh.wikipedia.org/zh-cn/%E7%8C%AB%E7%9A%84%E6%8A%A5%E6%81%A9";
+        SearchService service = new SearchService(null, null, new SubLinkCrawler(5), null, null) {
+            @Override
+            protected String canonicalUrlOf(String url) {
+                // 和真實網頁一樣:繁體頁指向 /wiki/,簡體頁指向自己
+                return url.equals(traditional)
+                        ? "https://zh.wikipedia.org/wiki/%E7%8C%AB%E7%9A%84%E6%8A%A5%E6%81%A9"
+                        : url;
+            }
+        };
+        List<WebTree> trees = List.of(
+                scoredTree(traditional, "貓的報恩 - 維基百科，自由的百科全書", 300),
+                scoredTree(simplified, "猫的报恩 - 维基百科，自由的百科全书", 290),
+                scoredTree("https://zh.wikipedia.org/zh-tw/%E8%B2%93", "貓 - 維基百科，自由的百科全書", 100));
+
+        List<WebTree> kept = service.dropSameArticleOnSiblingSites(trees);
+
+        assertEquals(List.of(traditional, "https://zh.wikipedia.org/zh-tw/%E8%B2%93"),
+                kept.stream().map(t -> t.getRoot().getWebPage().getUrl()).toList());
+    }
+
+    @Test
+    void encodedAndUnencodedAddressesOfOneArticleMatch() {
+        assertEquals(SearchService.articleKey("https://zh.wikipedia.org/wiki/%E7%8C%AB%E7%9A%84%E6%8A%A5%E6%81%A9"),
+                SearchService.articleKey("https://zh.wikipedia.org/wiki/猫的报恩"));
+        assertEquals(SearchService.articleKey("https://zh.wikipedia.org/wiki/%E7%8C%AB%E7%9A%84%E6%8A%A5%E6%81%A9"),
+                SearchService.articleKey("https://zh.m.wikipedia.org/zh-hans/%E7%8C%AB%E7%9A%84%E6%8A%A5%E6%81%A9"));
+        // 維基百科的每個路徑都是一篇條目,一個字的條目「貓」也要比對
+        assertEquals("wikipedia.org/wiki/猫", SearchService.articleKey("https://zh.wikipedia.org/zh-cn/%E7%8C%AB"));
     }
 
     @Test

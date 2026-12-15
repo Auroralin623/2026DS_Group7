@@ -25,14 +25,23 @@ import org.springframework.stereotype.Service;
  * Expands a user's movie-related query and discovers useful terms from retrieved pages.
  *
  * Stage 1 uses a lightweight TF-IDF approach. It does not require an external NLP service
- * or an additional Maven dependency. English pages are split on word boundaries; for a
- * query written in Chinese see deriveChineseKeywords, which works without a dictionary.
+ * or an additional Maven dependency. Languages written with spaces (English, French,
+ * Russian, Korean ...) are split into words; for a query written in Chinese or Japanese see
+ * deriveChineseKeywords, which works without a dictionary.
  */
 @Service
 public class KeywordExpander {
 
+    /** Host names are ASCII (or punycode), so their words stay ASCII. */
     private static final Pattern ENGLISH_WORD = Pattern.compile("[A-Za-z]{2,}");
+    /**
+     * A word in any language written with spaces: amélie, кошка, 고양이. Chinese, Japanese
+     * and Thai are left out, because a whole sentence of them would look like one word.
+     */
+    private static final Pattern WORD = Pattern.compile(
+            "[[\\p{L}\\p{M}]&&[^\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}\\p{IsThai}\\p{IsLao}\\p{IsKhmer}\\p{IsMyanmar}]]{2,}");
     private static final Pattern HAN_CHARACTER = Pattern.compile("\\p{IsHan}");
+    private static final Pattern HANGUL_CHARACTER = Pattern.compile("\\p{IsHangul}");
     private static final int MAX_DERIVED_KEYWORDS = 3;
     /** Shorter words are almost always noise: "us" also matches the pronoun, "tv", "vs", ... */
     private static final int MIN_TERM_LENGTH = 3;
@@ -67,18 +76,18 @@ public class KeywordExpander {
         }
 
         String query = q.trim().replaceAll("\\s+", " ");
-        if (HAN_CHARACTER.matcher(query).find()) {
+        return switch (QueryLanguage.of(query)) {
             // 中文查詢配中文的電影用語。配英文的 "movie" 時,搜尋引擎多半回英文網頁,
             // 內文沒有使用者輸入的中文字,計分後幾乎全部被濾掉(搜「友情」只剩 5 個網站)。
-            return List.of(
-                    query + " 電影",
-                    "關於" + query + "的電影",
-                    query + " 電影 影評");
-        }
-        return List.of(
-                query + " movie",
-                "movies about " + query,
-                query + " movie review");
+            // 日文、韓文、俄文也是同樣的道理。
+            case CHINESE -> List.of(query + " 電影", "關於" + query + "的電影", query + " 電影 影評");
+            case JAPANESE -> List.of(query + " 映画", query + "の映画", query + " 映画 レビュー");
+            case KOREAN -> List.of(query + " 영화", query + "에 관한 영화", query + " 영화 리뷰");
+            case RUSSIAN -> List.of(query + " фильм", "фильмы про " + query, query + " фильм обзор");
+            // 沒有準備電影用語的語言(泰文、阿拉伯文…):保留一個原文查詢,才搜得到那個語言的網頁
+            case OTHER -> List.of(query, query + " movie", "movies about " + query);
+            case ENGLISH -> List.of(query + " movie", "movies about " + query, query + " movie review");
+        };
     }
 
     /**
@@ -95,14 +104,21 @@ public class KeywordExpander {
             return List.of();
         }
 
-        if (originalQuery != null && HAN_CHARACTER.matcher(originalQuery).find()) {
-            return deriveChineseKeywords(topPages, originalQuery);
+        QueryLanguage language = QueryLanguage.of(originalQuery == null ? "" : originalQuery);
+        if (language == QueryLanguage.CHINESE) {
+            return deriveChineseKeywords(topPages, originalQuery, HAN_QUERY_TERM, null);
+        }
+        if (language == QueryLanguage.JAPANESE) {
+            // 日文的平假名多半是助詞(の、は、を),實詞是漢字和片假名(猫、ジブリ)
+            return deriveChineseKeywords(topPages, originalQuery, JAPANESE_QUERY_TERM, KATAKANA_WORD);
         }
 
         Set<String> excludedTerms = new HashSet<>(stopwords);
-        for (String queryTerm : tokenizeToSet(originalQuery)) {
+        Set<String> queryTerms = tokenizeToSet(originalQuery);
+        for (String queryTerm : queryTerms) {
             excludedTerms.addAll(singularAndPluralForms(queryTerm));
         }
+        List<String> queryTermList = new ArrayList<>(queryTerms);
 
         List<Map<String, Integer>> documents = new ArrayList<>();
         Map<String, Integer> documentFrequency = new HashMap<>();
@@ -114,7 +130,7 @@ public class KeywordExpander {
 
             final String content;
             try {
-                content = page.getContent();
+                content = TextScripts.normalize(page.getContent());
             } catch (IOException | RuntimeException e) {
                 // A failed page should not prevent keyword extraction from other pages.
                 continue;
@@ -127,7 +143,7 @@ public class KeywordExpander {
             // 網站自己的名稱在每一頁都會出現很多次(elle、collider、wazaiii),不是主題相關的詞
             Set<String> excludedHere = new HashSet<>(excludedTerms);
             excludedHere.addAll(hostWords(page.getUrl()));
-            Map<String, Integer> termFrequency = countTerms(content, excludedHere);
+            Map<String, Integer> termFrequency = countTerms(content, excludedHere, queryTermList);
             if (termFrequency.isEmpty()) {
                 continue;
             }
@@ -190,7 +206,16 @@ public class KeywordExpander {
     /** Characters that almost never begin, end or sit inside a content word: 的, 是, 了, 在 ... */
     private static final String HAN_FUNCTION_CHARACTERS =
             "的是了在和與及有這那一不也都就而但為於著過被把對等中上下個們我你他她它之或很更最會能要讓到說從以其並所將還又只才給跟像吧嗎呢啊喔裡後前時來去年月日第各每此該些麼什沒已可因如果當";
-    private static final Pattern HAN_RUN = Pattern.compile("\\p{IsHan}{2,}");
+    static final Pattern HAN_RUN = Pattern.compile("\\p{IsHan}{2,}");
+    private static final Pattern HAN_QUERY_TERM = Pattern.compile("\\p{IsHan}+");
+    /**
+     * A katakana word (ストーリー, ジブリ); ー lengthens a katakana vowel. Katakana words are
+     * loanwords written as one unit, so they are kept whole: cutting them into n-grams gave
+     * リー and ター, pieces shared by ストーリー, カテゴリー, キャラクター, センター ...
+     */
+    private static final Pattern KATAKANA_WORD = Pattern.compile("[\\p{IsKatakana}ー]{2,}");
+    private static final Pattern JAPANESE_QUERY_TERM =
+            Pattern.compile("[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}ー]+");
     private static final int MIN_GRAM = 2;
     private static final int MAX_GRAM = 4;
     /** A candidate must appear on at least this many of the top pages, or it is one page's own wording. */
@@ -206,11 +231,14 @@ public class KeywordExpander {
      * dropped, and a short candidate gives way to a longer one that contains it and is
      * nearly as frequent (so 好朋 loses to 好朋友). No dictionary is needed.
      */
-    private List<Keyword> deriveChineseKeywords(List<WebPage> topPages, String originalQuery) {
+    private List<Keyword> deriveChineseKeywords(
+            List<WebPage> topPages, String originalQuery, Pattern queryTerm, Pattern wholeWord) {
         List<String> queryTerms = new ArrayList<>();
-        Matcher queryMatcher = Pattern.compile("\\p{IsHan}+").matcher(originalQuery);
+        Matcher queryMatcher = queryTerm.matcher(TextScripts.normalize(originalQuery));
         while (queryMatcher.find()) {
             queryTerms.add(queryMatcher.group());
+            // ねこ 和 ネコ 是同一個詞,一個用平假名、一個用片假名
+            queryTerms.add(hiraganaToKatakana(queryMatcher.group()));
         }
 
         List<Map<String, Integer>> documents = new ArrayList<>();
@@ -222,14 +250,22 @@ public class KeywordExpander {
             }
             final String content;
             try {
-                content = page.getContent();
+                content = TextScripts.normalize(page.getContent());
             } catch (IOException | RuntimeException e) {
                 continue;
             }
             if (content == null || content.isBlank()) {
                 continue;
             }
-            Map<String, Integer> grams = countChineseGrams(content, queryTerms);
+            Map<String, Integer> grams = countChineseGrams(content, queryTerms, HAN_RUN);
+            if (wholeWord != null) {
+                Matcher words = wholeWord.matcher(content);
+                while (words.find()) {
+                    if (isUsableChineseGram(words.group(), queryTerms)) {
+                        grams.merge(words.group(), 1, Integer::sum);
+                    }
+                }
+            }
             if (grams.isEmpty()) {
                 continue;
             }
@@ -283,14 +319,15 @@ public class KeywordExpander {
         return result;
     }
 
-    private Map<String, Integer> countChineseGrams(String text, List<String> queryTerms) {
+    Map<String, Integer> countChineseGrams(String text, List<String> queryTerms, Pattern runPattern) {
         Map<String, Integer> counts = new HashMap<>();
-        Matcher runs = HAN_RUN.matcher(text);
+        Matcher runs = runPattern.matcher(text);
         while (runs.find()) {
-            String run = runs.group();
+            // 用 code point 切,罕用漢字(𠀋 這類兩個 char 的字)才不會被切成一半
+            int[] run = runs.group().codePoints().toArray();
             for (int size = MIN_GRAM; size <= MAX_GRAM; size++) {
-                for (int start = 0; start + size <= run.length(); start++) {
-                    String gram = run.substring(start, start + size);
+                for (int start = 0; start + size <= run.length; start++) {
+                    String gram = new String(run, start, size);
                     if (isUsableChineseGram(gram, queryTerms)) {
                         counts.merge(gram, 1, Integer::sum);
                     }
@@ -317,6 +354,13 @@ public class KeywordExpander {
             }
         }
         return true;
+    }
+
+    /** ねこ → ネコ. Hiragana and katakana are the same sounds, 0x60 code points apart. */
+    static String hiraganaToKatakana(String text) {
+        StringBuilder converted = new StringBuilder(text.length());
+        text.codePoints().forEach(c -> converted.appendCodePoint(c >= 0x3041 && c <= 0x3096 ? c + 0x60 : c));
+        return converted.toString();
     }
 
     /** 好朋 is dropped when 好朋友 is also a candidate and appears nearly as often. */
@@ -362,18 +406,70 @@ public class KeywordExpander {
         return words;
     }
 
-    private Map<String, Integer> countTerms(String text, Set<String> excludedTerms) {
+    /** Korean particles that attach to the end of a noun: 집사는, 집사가, 집사를 → 집사. */
+    private static final List<String> KOREAN_PARTICLES = List.of(
+            "에서", "에게", "한테", "으로", "처럼", "까지", "부터", "보다",
+            "은", "는", "가", "을", "를", "의", "에", "와", "과", "도", "로", "만");
+    /** Russian endings are at most this long: кот → кота, коту, котом, котами. */
+    private static final int MAX_RUSSIAN_ENDING = 3;
+
+    private Map<String, Integer> countTerms(
+            String text, Set<String> excludedTerms, List<String> queryTerms) {
         Map<String, Integer> counts = new HashMap<>();
-        Matcher matcher = ENGLISH_WORD.matcher(text.toLowerCase(Locale.ROOT));
+        Matcher matcher = WORD.matcher(text.toLowerCase(Locale.ROOT));
 
         while (matcher.find()) {
             String term = matcher.group();
-            if (term.length() < MIN_TERM_LENGTH || excludedTerms.contains(term)) {
+            boolean hangul = HANGUL_CHARACTER.matcher(term).find();
+            if (hangul) {
+                if (containsAny(term, queryTerms) || excludedTerms.contains(term)) {
+                    // 韓文的助詞直接接在名詞後面:搜 고양이 時,고양이가、고양이를 都是搜尋字本身
+                    continue;
+                }
+                term = stripKoreanParticle(term);
+            } else if (isInflectedQuery(term, queryTerms)) {
+                continue;
+            }
+            // 韓文一個字就是一個音節,兩個字的詞很常見(집사、영화)
+            int minLength = hangul ? 2 : MIN_TERM_LENGTH;
+            if (term.length() < minLength || excludedTerms.contains(term)) {
                 continue;
             }
             counts.merge(term, 1, Integer::sum);
         }
         return counts;
+    }
+
+    /** 집사는 → 집사. The noun must keep at least two syllables (정도 is not 정 + 도). */
+    static String stripKoreanParticle(String term) {
+        for (String particle : KOREAN_PARTICLES) {
+            if (term.endsWith(particle) && term.length() - particle.length() >= 2) {
+                return term.substring(0, term.length() - particle.length());
+            }
+        }
+        return term;
+    }
+
+    /** кота, котом are the query кот with a case ending. Only for Cyrillic; English uses plural forms. */
+    private static boolean isInflectedQuery(String term, List<String> queryTerms) {
+        if (!Character.UnicodeScript.of(term.codePointAt(0)).equals(Character.UnicodeScript.CYRILLIC)) {
+            return false;
+        }
+        for (String queryTerm : queryTerms) {
+            if (term.startsWith(queryTerm) && term.length() - queryTerm.length() <= MAX_RUSSIAN_ENDING) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsAny(String term, List<String> parts) {
+        for (String part : parts) {
+            if (term.contains(part)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -406,7 +502,7 @@ public class KeywordExpander {
             return tokens;
         }
 
-        Matcher matcher = ENGLISH_WORD.matcher(text.toLowerCase(Locale.ROOT));
+        Matcher matcher = WORD.matcher(TextScripts.normalize(text).toLowerCase(Locale.ROOT));
         while (matcher.find()) {
             tokens.add(matcher.group());
         }

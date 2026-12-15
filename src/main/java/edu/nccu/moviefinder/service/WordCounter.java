@@ -11,13 +11,16 @@ import org.jsoup.nodes.Document;
 
 /**
  * 負責抓取網頁內容並計算關鍵字出現次數。
- * 英文關鍵字採用完整單字比對，中文維持原本比對方式。
+ * 用空格分詞的語言(英文、法文、俄文…)採用完整單字比對;中文、日文、韓文等比對子字串。
+ * 內文和關鍵字都先經過 NFKC 正規化,全形字和半形字視為相同。
  * 字串搜尋採用 Boyer-Moore 演算法，並支援跨輪內容快取與失敗網址不重試。
  */
 public class WordCounter {
 
     private static final int MAX_CACHE_SIZE = 500;
     private static final ConcurrentHashMap<String, String> CONTENT_CACHE = new ConcurrentHashMap<>();
+    /** 網頁自己宣告的正式網址(<link rel="canonical">)。同一篇文章的不同網址會指向同一個正式網址。 */
+    private static final ConcurrentHashMap<String, String> CANONICAL_URLS = new ConcurrentHashMap<>();
     /** 抓取失敗的網址和失敗的時間。只在 FAILURE_MEMORY_MS 內不重試,之後會再試一次。 */
     private static final ConcurrentHashMap<String, Long> FAILED_AT = new ConcurrentHashMap<>();
     /** 記住失敗多久。太短會在同一次搜尋的兩輪裡重複等同一個壞網站,太長則網站恢復了也抓不到。 */
@@ -25,14 +28,14 @@ public class WordCounter {
 
     private final String url;
     private volatile String content;
-    /** content 轉成小寫的結果。每個關鍵字都要用,只轉一次;內文可能有幾十萬字,每次重轉很花時間。 */
+    /** content 正規化並轉成小寫的結果。每個關鍵字都要用,只轉一次;內文可能有幾十萬字,每次重轉很花時間。 */
     private volatile String lowerContent;
     private volatile String lowerContentSource;
 
     private String lowerContent() {
         String current = content;
         if (lowerContent == null || lowerContentSource != current) {
-            lowerContent = current.toLowerCase(java.util.Locale.ROOT);
+            lowerContent = TextScripts.normalize(current).toLowerCase(java.util.Locale.ROOT);
             lowerContentSource = current;
         }
         return lowerContent;
@@ -50,6 +53,7 @@ public class WordCounter {
     /** 供測試或需要重置狀態時清除快取 */
     public static void clearCache() {
         CONTENT_CACHE.clear();
+        CANONICAL_URLS.clear();
         FAILED_AT.clear();
     }
 
@@ -83,8 +87,26 @@ public class WordCounter {
                 .header("Accept-Language", "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7")
                 .timeout(4000)
                 .get();
+        String canonical = canonicalUrlIn(doc);
+        if (canonical != null && url != null) {
+            if (CANONICAL_URLS.size() >= MAX_CACHE_SIZE) {
+                CANONICAL_URLS.clear();
+            }
+            CANONICAL_URLS.put(url, canonical);
+        }
         this.content = doc.text();
         return this.content;
+    }
+
+    /** 網頁 <link rel="canonical"> 的絕對網址;沒有時回傳 null。 */
+    static String canonicalUrlIn(Document doc) {
+        String href = doc.select("link[rel=canonical]").attr("abs:href");
+        return href.isBlank() ? null : href;
+    }
+
+    /** 抓過的網頁宣告的正式網址;沒抓過或網頁沒宣告時回傳 null。 */
+    public static String canonicalUrlOf(String url) {
+        return url == null ? null : CANONICAL_URLS.get(url);
     }
 
     public String getContent() throws IOException {
@@ -130,29 +152,24 @@ public class WordCounter {
             return 0;
         }
 
-        boolean isEnglishKeyword = keyword.chars()
-                .allMatch(c -> (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
-
-        if (!isEnglishKeyword) {
-            // 中文沒有大小寫,不受影響。含連字號或重音符號的詞(spider-man、amélie)要不分大小寫,
-            // 否則網頁上寫 Spider-Man 就一次都算不到。
-            List<Integer> matches = boyerMooreSearchAll(
-                    lowerContent(), keyword.toLowerCase(java.util.Locale.ROOT));
-            return matches.size();
-        } else {
-            int count = 0;
-            String lowerContent = lowerContent();
-            String lowerKeyword = keyword.toLowerCase(java.util.Locale.ROOT);
-            int kwLen = keyword.length();
-
-            List<Integer> matches = boyerMooreSearchAll(lowerContent, lowerKeyword);
-            for (int idx : matches) {
-                if (isWholeWord(lowerContent, idx, kwLen)) {
-                    count++;
-                }
-            }
-            return count;
+        String lowerKeyword = TextScripts.normalize(keyword).toLowerCase(java.util.Locale.ROOT);
+        if (lowerKeyword.isEmpty()) {
+            return 0;
         }
+        String lowerContent = lowerContent();
+        List<Integer> matches = boyerMooreSearchAll(lowerContent, lowerKeyword);
+        if (TextScripts.anyMatchesInsideWords(lowerKeyword)) {
+            // 中文、日文沒有空格;韓文的助詞直接接在名詞後面(고양이가),都不能要求完整單字
+            return matches.size();
+        }
+        // 用空格分詞的語言要完整單字:cat 不算 category,кот 不算 котлета
+        int count = 0;
+        for (int idx : matches) {
+            if (isWholeWord(lowerContent, idx, lowerKeyword.length())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private List<Integer> boyerMooreSearchAll(String text, String pattern) {
@@ -186,18 +203,15 @@ public class WordCounter {
         return matches;
     }
 
+    /** 前後都不是同一種單字的字元。用 code point 判斷,emoji 和 𝐜 這類兩個 char 的字才不會判斷錯。 */
     private boolean isWholeWord(String text, int start, int length) {
-        if (start > 0 && isAsciiLetterOrDigit(text.charAt(start - 1))) {
+        if (start > 0 && TextScripts.isSpacedWordCharacter(text.codePointBefore(start))) {
             return false;
         }
         int end = start + length;
-        if (end < text.length() && isAsciiLetterOrDigit(text.charAt(end))) {
+        if (end < text.length() && TextScripts.isSpacedWordCharacter(text.codePointAt(end))) {
             return false;
         }
         return true;
-    }
-
-    private boolean isAsciiLetterOrDigit(char c) {
-        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
     }
 }

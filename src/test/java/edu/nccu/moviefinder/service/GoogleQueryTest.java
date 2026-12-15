@@ -30,6 +30,13 @@ class GoogleQueryTest {
     }
 
     @Test
+    void requestsAskTavilyToLeaveOutAdultSites() {
+        // 搜「porn」時第 3 名曾是色情網站
+        assertEquals(true, new GoogleQuery("key", 20).requestBody("porn").get("safe_search"));
+        assertEquals("porn", new GoogleQuery("key", 20).requestBody("porn").get("query"));
+    }
+
+    @Test
     void parseReturnsEmptyWhenThereAreNoResults() {
         assertTrue(new GoogleQuery("key", 20).parse("{\"query\":\"cat\"}").isEmpty());
     }

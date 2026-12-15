@@ -270,6 +270,24 @@ trees = new ArrayList<>(merged.values());
         return kept;
     }
 
+    /** 標題結尾的網站名稱前面的分隔符號:「郁芳 - 維基百科」「影評 | 如履的電影筆記」。 */
+    private static final java.util.regex.Pattern SITE_NAME_SEPARATOR =
+            java.util.regex.Pattern.compile("\\s+[-|–—]\\s+|｜");
+
+    /**
+     * 標題去掉結尾的網站名稱:「郁芳 - 维基百科，自由的百科全书」→「郁芳」。
+     * 同一篇條目的簡體版和繁體版只差在網站名稱的寫法,去掉後才認得出是同一篇。
+     */
+    static String articleTitle(String title) {
+        java.util.regex.Matcher matcher = SITE_NAME_SEPARATOR.matcher(title);
+        int lastSeparator = -1;
+        while (matcher.find()) {
+            lastSeparator = matcher.start();
+        }
+        String article = lastSeparator > 0 ? title.substring(0, lastSeparator).trim() : title;
+        return article.isEmpty() ? title : article;
+    }
+
     /** trees 已依分數由高到低排序,所以每組重複中留下的是分數最高的那一筆。 */
     protected List<WebTree> dropRepeatedTitlesOnSameSite(List<WebTree> trees) {
         java.util.HashSet<String> seen = new java.util.HashSet<>();
@@ -279,7 +297,7 @@ trees = new ArrayList<>(merged.values());
             String title = page.getTitle() == null ? "" : page.getTitle().trim().toLowerCase(java.util.Locale.ROOT);
             // 沒有標題(或標題就是網址)時無從判斷,一律保留
             if (title.isEmpty() || title.equals(page.getUrl().toLowerCase(java.util.Locale.ROOT))
-                    || seen.add(siteOf(page.getUrl()) + "\n" + title)) {
+                    || seen.add(siteOf(page.getUrl()) + "\n" + articleTitle(title))) {
                 kept.add(tree);
             }
         }
@@ -310,7 +328,7 @@ trees = new ArrayList<>(merged.values());
         java.util.HashSet<String> seen = new java.util.HashSet<>();
         List<WebTree> kept = new ArrayList<>();
         for (WebTree tree : trees) {
-            String key = articleKey(tree.getRoot().getWebPage().getUrl());
+            String key = articleKey(canonicalUrlOf(tree.getRoot().getWebPage().getUrl()));
             if (key == null || seen.add(key)) {
                 kept.add(tree);
             }
@@ -318,17 +336,39 @@ trees = new ArrayList<>(merged.values());
         return kept;
     }
 
-    /** 主網域加上路徑和參數;路徑太短或網址無法解析時回傳 null,表示不比對。 */
+    /**
+     * 網頁宣告的正式網址(<link rel="canonical">),沒有時用原網址。
+     * 維基百科的繁體頁(/zh-tw/貓的報恩)和簡體頁(/zh-cn/猫的报恩)標題用字不同,但正式網址相同。
+     */
+    protected String canonicalUrlOf(String url) {
+        String canonical = WordCounter.canonicalUrlOf(url);
+        return canonical == null ? url : canonical;
+    }
+
+    /** 維基百科中文的語言變體路徑:/zh-tw/、/zh-cn/、/zh-hant/… 都是同一篇條目,和 /wiki/ 相同。 */
+    private static final java.util.regex.Pattern WIKIPEDIA_VARIANT_PATH =
+            java.util.regex.Pattern.compile("^/zh(-[a-z]+)?/");
+
+    /**
+     * 主網域加上路徑和參數;路徑太短或網址無法解析時回傳 null,表示不比對。
+     * 路徑先解碼,%E7%8C%AB 和「猫」視為相同。
+     */
     static String articleKey(String url) {
         try {
             java.net.URI uri = java.net.URI.create(url);
             String host = uri.getHost();
-            String path = uri.getRawPath();
+            String path = uri.getPath();
             if (host == null || path == null) {
                 return null;
             }
             path = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
-            if (path.length() < MIN_ARTICLE_PATH_LENGTH) {
+            boolean wikipedia = mainDomain(host).equals("wikipedia.org");
+            if (wikipedia) {
+                path = WIKIPEDIA_VARIANT_PATH.matcher(path).replaceFirst("/wiki/");
+            }
+            // 維基百科的每個路徑都是一篇條目,不論長短都比對。
+            // 其他網站用位元組數:英文路徑和以前一樣算字數,中文路徑不會因為解碼後變短而被略過
+            if (!wikipedia && path.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < MIN_ARTICLE_PATH_LENGTH) {
                 return null;
             }
             String query = uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery();
