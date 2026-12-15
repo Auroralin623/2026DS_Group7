@@ -388,6 +388,83 @@ h3 {
     filter: brightness(1.06);
 }
 
+/* Recent searches under the search box */
+
+.recent-list {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 30;
+    margin: 0;
+    padding: 6px 0;
+    list-style: none;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    text-align: left;
+}
+
+.recent-list[hidden] {
+    display: none;
+}
+
+/* The home hero clips its decorations; let the open list hang below it. */
+.hero:has(.recent-list:not([hidden])) {
+    overflow: visible;
+}
+
+.recent-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px 8px 22px;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.recent-item:hover,
+.recent-item[aria-selected="true"] {
+    background: var(--gold-soft);
+}
+
+.recent-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+}
+
+.recent-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.recent-remove {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.recent-remove:hover {
+    background: var(--surface-2);
+    color: var(--text);
+}
+
 .pill-link {
     display: inline-flex;
     align-items: center;
