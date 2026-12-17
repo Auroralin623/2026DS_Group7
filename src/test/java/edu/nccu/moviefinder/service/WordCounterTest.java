@@ -1,6 +1,7 @@
 package edu.nccu.moviefinder.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -108,5 +109,33 @@ class WordCounterTest {
         // 𐌰 是哥德字母,佔兩個 char(surrogate pair),緊接在前面時 cat 不是完整單字
         assertEquals(0, count("\uD800\uDF30cat", "cat"));
         assertEquals(1, count("😀cat😀", "cat"));
+    }
+    @Test
+    void searchEngineTextIsUsedOnlyWhenThePageTextIsMissingOrTooShort() {
+        WordCounter.clearCache();
+        String url = "https://js-only.example/";
+        String longText = "film review ".repeat(50);
+        WordCounter.rememberSearchEngineText(url, longText);
+
+        assertEquals(longText, WordCounter.searchEngineTextFor(url, null));
+        assertEquals(longText, WordCounter.searchEngineTextFor(url, "Please enable JavaScript"));
+        // Jsoup 讀到的內文夠長時照常使用
+        assertNull(WordCounter.searchEngineTextFor(url, "x".repeat(WordCounter.MIN_PAGE_TEXT_LENGTH)));
+        // 沒有搜尋引擎內文的網址(例如子網頁)
+        assertNull(WordCounter.searchEngineTextFor("https://other.example/", null));
+        WordCounter.clearCache();
+    }
+
+    @Test
+    void unreachablePagesFallBackToTheSearchEngineText() throws IOException {
+        WordCounter.clearCache();
+        // port 1 沒有服務,連線會立刻被拒絕,不會連到外網
+        String url = "http://127.0.0.1:1/page";
+        WordCounter.rememberSearchEngineText(url, "a cat movie review");
+
+        WordCounter counter = new WordCounter(url);
+        assertEquals("a cat movie review", counter.getContent());
+        assertEquals(1, counter.countKeyword("cat"));
+        WordCounter.clearCache();
     }
 }

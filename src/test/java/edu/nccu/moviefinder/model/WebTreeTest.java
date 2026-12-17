@@ -18,9 +18,9 @@ class WebTreeTest {
         return kws;
     }
 
-    /** 內容含 hits 個 "movie",在 keywords() 下分數就是 hits。 */
-    private static WebNode node(String url, int hits) {
-        String content = "movie ".repeat(hits);
+    /** 在 keywords() 下分數剛好是 score 的節點:log2(1 + hits) = score,所以 hits = 2^score - 1。 */
+    private static WebNode node(String url, int score) {
+        String content = "movie ".repeat((1 << score) - 1);
         return new WebNode(new WebPage(url, url, new WordCounter(url, content)));
     }
 
@@ -79,6 +79,39 @@ class WebTreeTest {
         assertEquals(6, tree.getTotalScore());
     }
 
+    private static double titleFactorOf(String title) {
+        return WebTree.titleFactor(new WebPage("https://a.example/", title,
+                new WordCounter("https://a.example/", "")));
+    }
+
+    @Test
+    void filmTitlesMultiplyTheWholeSiteScore() {
+        WebNode root = new WebNode(new WebPage("https://a.example/", "攝護腺癌紀錄片《慢慢來》入選電影節",
+                new WordCounter("https://a.example/", "movie ".repeat(3))));
+        root.addChild(node("https://a.example/1", 1));
+        WebTree tree = new WebTree(root);
+
+        tree.setPostOrderScore(keywords());
+
+        assertEquals(WebTree.TITLE_FILM_FACTOR, tree.getTitleFactor());
+        assertEquals((2 + 0.5 * 1) * WebTree.TITLE_FILM_FACTOR, tree.getTotalScore(), 1e-9);
+    }
+
+    @Test
+    void titleFactorRecognisesFilmWordsOnly() {
+        assertEquals(WebTree.TITLE_FILM_FACTOR, titleFactorOf("The Best Movies About Cooking"));
+        assertEquals(WebTree.TITLE_FILM_FACTOR, titleFactorOf("What's Cooking? (film)"));
+        assertEquals(WebTree.TITLE_FILM_FACTOR, titleFactorOf("友情 電影 影評"));
+        assertEquals(1.0, titleFactorOf("「攝護腺癌」相關新聞 | CTWANT"));
+        // 《》和「導演」也用在書、節目和一般新聞,不算
+        assertEquals(1.0, titleFactorOf("《搭錯車》導演驚爆罹癌"));
+        // 英文要是完整的字,Moviepass 這種只是字的一部分不算
+        assertEquals(1.0, titleFactorOf("Moviepass shares fall"));
+        // 標題就是網址時無從判斷
+        assertEquals(1.0, WebTree.titleFactor(new WebPage("https://movie.example/", "https://movie.example/",
+                new WordCounter("https://movie.example/", ""))));
+    }
+
     @Test
     void eulerPrintShowsIndentedNodesWithCounts() {
         WebNode root = node("https://a.example/", 3);
@@ -99,7 +132,7 @@ class WebTreeTest {
         assertEquals(2, lines.length);
         assertTrue(lines[0].contains("https://a.example/"));
         assertTrue(lines[0].contains("score=3.5"));
-        assertTrue(lines[0].contains("movie=3"));
+        assertTrue(lines[0].contains("movie=7"));
         assertTrue(lines[1].startsWith("  https://a.example/1"));
         assertTrue(lines[1].contains("score=1.0"));
         assertTrue(lines[1].contains("movie=1"));

@@ -222,6 +222,8 @@ trees = new ArrayList<>(merged.values());
      * 使用者關鍵字的權重最高,所以一頁只要把那個詞講很多次就能拿高分,即使它和電影無關。
      * 實測中被擋掉的是百科的「友情(人類情感)」這類條目(電影用語佔 4%),電影清單多在 10% 以上。
      * 使用者搜尋的字本身就是電影用語時(例如搜尋 review)無法區分,不套用。
+     * 比例用「次數 × 權重」計算(countBreakdown),不用排名分數:排名分數的次數效果會遞減,
+     * 把詞講很多次的頁面比例會被拉近,門檻就要重調。
      */
     protected List<WebTree> keepTreesAboutFilms(String q, KeywordList kws, List<WebTree> trees) {
         java.util.Set<String> userTerms = new java.util.HashSet<>(KeywordList.userTerms(q));
@@ -241,7 +243,7 @@ trees = new ArrayList<>(merged.values());
         for (WebTree tree : trees) {
             double total = 0.0;
             double film = 0.0;
-            for (var entry : calculateBreakdown(tree, kws).entrySet()) {
+            for (var entry : countBreakdown(tree, kws).entrySet()) {
                 if (entry.getValue() > 0) {
                     total += entry.getValue();
                     if (filmTerms.contains(entry.getKey())) {
@@ -559,7 +561,37 @@ protected String normalizeUrl(String url) {
         return trees;
     }
 
-    /** 把一個網站建成 WebTree(根節點 + 最多 maxLinks 個子節點)。 */
+    /** 網址路徑有 /search/、/tag/、/tags/、/label/、/hashtag/,或帶有搜尋參數(q=、s=、query=…)。 */
+    private static final java.util.regex.Pattern LISTING_URL = java.util.regex.Pattern.compile(
+            "/(?:search|tags?|label|hashtag)(?:/|$)|[?&](?:q|s|query|keyword|search)=",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /**
+     * 網站內的搜尋結果頁或標籤頁(例如 ctwant.com/search/攝護腺癌、vocus.cc/tags/林柏宏)。
+     * 這種頁面列出很多篇文章的標題,它的子網頁又是其他關鍵字的搜尋頁,每一頁都重複出現搜尋的詞,
+     * 加起來會比主頁本身還多分。搜尋「攝護腺癌」時,新聞網站的搜尋頁因此排在唯一的電影結果前面。
+     * 只看網址的路徑和參數,網域名稱裡的 search(例如 search.example.com)不算。
+     */
+    static boolean isListingPage(String url) {
+        if (url == null) {
+            return false;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(url);
+            String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+            String query = uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery();
+            return LISTING_URL.matcher(path + query).find();
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 把一個網站建成 WebTree(根節點 + 最多 maxLinks 個子節點)。
+     * 標題看不出和電影有關的搜尋頁、標籤頁(isListingPage)不找子網頁:它的子網頁是別的搜尋結果,
+     * 不是這個網站談同一個主題的證據。電影網站自己的標籤頁(例如「Cooking movies | Best and New films」)照常展開。
+     * 任何網站的子網頁如果是搜尋頁、標籤頁,也不加進樹裡。
+     */
     protected WebTree buildTree(String url, String title) {
       // 1. 建立首頁，並包成根節點
     WebPage rootPage = newPage(url, title);
@@ -568,12 +600,22 @@ protected String normalizeUrl(String url) {
     // 2. 建立網站樹
     WebTree tree = new WebTree(root);
 
+    // 標題看不出和電影有關的搜尋頁、標籤頁只看主頁本身,不找子網頁
+    if (isListingPage(url) && WebTree.titleFactor(rootPage) == 1.0) {
+        return tree;
+    }
+
     try {
         // 3. 呼叫 B 的爬蟲，取得子網頁網址
         List<String> links = crawler.getSubLinks(url);
 
         // 4. 把子網頁加入根節點
         for (String link : links) {
+            // 搜尋頁、標籤頁不當子網頁:它們把搜尋的詞列出幾十次,一篇普通新聞會因為連到
+            // tw.news.yahoo.com/tag/攝護腺癌 這種頁面就排到第一名
+            if (isListingPage(link)) {
+                continue;
+            }
             WebPage childPage = newPage(link, link);
             WebNode childNode = new WebNode(childPage);
             root.addChild(childNode);
@@ -599,8 +641,16 @@ protected HashMap<String, Double> calculateBreakdown(
 
     HashMap<String, Double> breakdown = new HashMap<>();
 
-    accumulateBreakdown(tree.getRoot(), kws, 1.0, breakdown);
+    // 標題倍數作用在整個網站上,每個關鍵字的貢獻一起乘上去,加總才會等於總分
+    accumulateBreakdown(tree.getRoot(), kws, tree.getTitleFactor(), breakdown, true);
 
+    return breakdown;
+}
+
+/** 和 calculateBreakdown 相同,但每個關鍵字用「次數 × 權重」而不是排名用的 WebPage.termScore。 */
+protected HashMap<String, Double> countBreakdown(WebTree tree, KeywordList kws) {
+    HashMap<String, Double> breakdown = new HashMap<>();
+    accumulateBreakdown(tree.getRoot(), kws, 1.0, breakdown, false);
     return breakdown;
 }
 
@@ -609,7 +659,8 @@ private void accumulateBreakdown(
         WebNode node,
         KeywordList kws,
         double discount,
-        HashMap<String, Double> breakdown) {
+        HashMap<String, Double> breakdown,
+        boolean rankingScore) {
 
     WebPage page = node.getWebPage();
 
@@ -618,8 +669,10 @@ private void accumulateBreakdown(
 
         int count = page.getCounts().getOrDefault(name, 0);
 
-        double contribution =
-                count * keyword.getWeight() * discount;
+        double perPage = rankingScore
+                ? WebPage.termScore(count, keyword.getWeight())
+                : count * keyword.getWeight();
+        double contribution = perPage * discount;
 
         breakdown.merge(name, contribution, Double::sum);
     }
@@ -634,7 +687,8 @@ private void accumulateBreakdown(
                 child,
                 kws,
                 discount * WebNode.CHILD_DISCOUNT * share,
-                breakdown);
+                breakdown,
+                rankingScore);
     }
 }
 
