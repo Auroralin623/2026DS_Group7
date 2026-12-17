@@ -105,6 +105,34 @@ class ResultPresenterTest {
     }
 
     @Test
+    void aFilmFoundBelowAnUnrelatedFirstResultIsStillATopMatch() {
+        List<SearchResult> list = results(
+                "香港電影評論學會", "https://a.example",
+                "每週影評｜《你的名字》：我們的緣份千載", "https://b.example",
+                "【短評+爆紅分析】《你的名字》：唯有愛", "https://c.example",
+                "《你的名字。》攀爬「時間」的登山者", "https://d.example",
+                "《你的名字》影評：一首關於追尋的影像詩", "https://e.example");
+
+        assertEquals(3, ResultPresenter.titleMatches("你的名字", list));
+        assertEquals(2, ResultPresenter.featuredIndex("你的名字", list));
+        assertTrue(ResultPresenter.isNarrow("你的名字", list));
+    }
+
+    @Test
+    void aListOfFilmsNamedAfterTheQueryIsNotATopMatch() {
+        List<SearchResult> list = results(
+                "Friendship movies | Best and New films", "https://a.example",
+                "Celebrating the Power of Bonds: 5 Remarkable Movies about Friendship", "https://b.example",
+                "39 Movies about Friendship", "https://c.example",
+                "Friendship (2025) | Movie Review", "https://d.example");
+
+        assertEquals(1, ResultPresenter.titleMatches("friendship", list));
+        assertEquals(-1, ResultPresenter.featuredIndex("friendship", list));
+        assertFalse(ResultPresenter.startsWithFilm("友情電影推薦｜10 部片", "友情"));
+        assertTrue(ResultPresenter.startsWithFilm("Oppenheimer (film) - Wikipedia", "oppenheimer"));
+    }
+
+    @Test
     void emptyResultsAreNotNarrow() {
         assertFalse(ResultPresenter.isNarrow("dog", List.of()));
         assertTrue(ResultPresenter.relatedSources(List.of()).isEmpty());

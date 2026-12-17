@@ -67,13 +67,15 @@ public class SearchController {
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
 
-        boolean narrow = ResultPresenter.isNarrow(q, results);
+        int featuredIndex = ResultPresenter.featuredIndex(q, results);
+        boolean narrow = featuredIndex >= 0;
+        SearchResult top = narrow ? results.get(featuredIndex) : null;
         model.addAttribute("q", q);
         model.addAttribute("active", "search");
         model.addAttribute("results", results);
-        model.addAttribute("featured", narrow ? results.get(0) : null);
+        model.addAttribute("featured", top);
         model.addAttribute("film", narrow && filmFinder != null
-                ? filmFinder.find(q, results.get(0).getTitle(), results.get(0).getUrl()) : null);
+                ? filmFinder.find(q, top.getTitle(), top.getUrl()) : null);
         model.addAttribute("featuredMatches", ResultPresenter.titleMatches(q, results));
         model.addAttribute("topN", Math.min(ResultPresenter.TOP_N, results.size()));
         model.addAttribute("sources", narrow ? ResultPresenter.relatedSources(results) : List.of());
