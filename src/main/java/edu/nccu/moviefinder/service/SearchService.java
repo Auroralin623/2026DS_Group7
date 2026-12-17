@@ -47,6 +47,14 @@ public class SearchService {
     protected final PagePrefetcher prefetcher;
     protected final Ranker ranker;
 
+    /** AI 重新排序;沒有注入(測試)或沒有金鑰時不使用。 */
+    private AiReranker reranker;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReranker(AiReranker reranker) {
+        this.reranker = reranker;
+    }
+
     public SearchService(KeywordExpander expander, GoogleQuery googleQuery,
                          SubLinkCrawler crawler, PagePrefetcher prefetcher, Ranker ranker) {
         this.expander = expander;
@@ -172,8 +180,50 @@ trees = new ArrayList<>(merged.values());
         ));
     }
 
-    return results;
+    // 13. AI 重新排序關鍵字排名的前幾名
+    return rerankWithAi(q, results);
 }
+
+    /**
+     * 把關鍵字排名的前 reranker.getTopN() 名交給 AI 重新排序,後面的名次照舊接在後面。
+     * 每筆結果保留原本的關鍵字名次(keywordRank),頁面和評估可以比較兩種排名。
+     * 沒有金鑰或呼叫失敗時,回傳原本的關鍵字排名,搜尋不會因此失敗。
+     */
+    protected ArrayList<SearchResult> rerankWithAi(String q, ArrayList<SearchResult> results) {
+        if (reranker == null || !reranker.isEnabled() || results.size() <= 1) {
+            return results;
+        }
+        int n = Math.min(reranker.getTopN(), results.size());
+        List<WebPage> pages = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            pages.add(results.get(i).getTree().getRoot().getWebPage());
+        }
+        double[] scores;
+        try {
+            scores = reranker.score(q, pages);
+        } catch (IOException | RuntimeException e) {
+            logger.warn("AI rerank failed, keeping the keyword ranking: {}", e.getMessage());
+            return results;
+        }
+
+        List<SearchResult> top = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            top.add(results.get(i).withAiRank(i + 1, scores[i]));
+        }
+        // AI 相關度高的在前;相同時依關鍵字名次。仍是自己實作的 QuickSort
+        ranker.sort(top, java.util.Comparator
+                .comparingDouble((SearchResult r) -> r.getAiScore()).reversed()
+                .thenComparingInt(SearchResult::getKeywordRank));
+
+        ArrayList<SearchResult> reranked = new ArrayList<>();
+        for (SearchResult r : top) {
+            reranked.add(r.withAiRank(reranked.size() + 1, r.getAiScore()));
+        }
+        for (int i = n; i < results.size(); i++) {
+            reranked.add(results.get(i));
+        }
+        return reranked;
+    }
 
 
     /**
