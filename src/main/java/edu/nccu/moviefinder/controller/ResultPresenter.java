@@ -21,6 +21,11 @@ public final class ResultPresenter {
     static final int TOP_N = 5;
     /** 前 TOP_N 筆中,至少這麼多筆標題以搜尋字詞開頭,就顯示 Top match。 */
     static final int NARROW_MIN_MATCHES = 2;
+    /** 第一名不是那部片時,前 TOP_N 筆至少要這麼多筆是,才把第一筆符合的放大成 Top match。 */
+    static final int NARROW_MIN_MATCHES_WITHOUT_FIRST = 3;
+    /** 搜尋字詞後面接這些字的標題是片單,不是那部片,例如「Friendship movies | Best and New films」。 */
+    private static final java.util.regex.Pattern LIST_AFTER_QUERY = java.util.regex.Pattern.compile(
+            "^[\\s:：-]*(movies|films|電影推薦|電影清單|相關電影|片單)");
     static final int MAX_SOURCES = 6;
     /** 一開始顯示的結果筆數,其餘按「顯示全部」才展開。和 style.css 的 .is-collapsed 規則一致。 */
     public static final int VISIBLE_RESULTS = 10;
@@ -133,8 +138,12 @@ public final class ResultPresenter {
      */
     static boolean startsWithFilm(String title, String core) {
         String lower = title.toLowerCase(Locale.ROOT);
-        return withoutOpeningMarks(lower).startsWith(core)
-                || withoutOpeningMarks(withoutLeadingTags(lower)).startsWith(core);
+        for (String t : List.of(withoutOpeningMarks(lower), withoutOpeningMarks(withoutLeadingTags(lower)))) {
+            if (t.startsWith(core) && !LIST_AFTER_QUERY.matcher(t.substring(core.length())).find()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 去掉標題開頭的書名號、引號和括號,例如「《水餃皇后》影評」→「水餃皇后》影評」。 */
@@ -147,11 +156,33 @@ public final class ResultPresenter {
         return title.replaceFirst("^(\\s*[【\\[〔][^】\\]〕]{1,12}[】\\]〕])+\\s*", "");
     }
 
-    /** 是否像在搜尋某一部電影(而不是廣泛的主題)。是的話,第一名會放大成 Top match。 */
+    /** 是否像在搜尋某一部電影(而不是廣泛的主題)。是的話,featuredIndex 那一筆會放大成 Top match。 */
     public static boolean isNarrow(String q, List<SearchResult> results) {
-        // 第一名自己也要是那部電影。否則會把「List of films about animals」這種主題清單標成 Top match。
-        return titleMatches(q, results) >= NARROW_MIN_MATCHES
-                && titleMatches(q, results.subList(0, 1)) == 1;
+        return featuredIndex(q, results) >= 0;
+    }
+
+    /**
+     * 要放大成 Top match 的結果位置,不是在搜尋某一部電影時回傳 -1。
+     * 第一名是那部片時,前 5 筆有 2 筆就夠。第一名不是時(例如「香港電影評論學會」),要有 3 筆,
+     * 才不會把「List of films about animals」後面剛好同名的一部片當成使用者要找的電影。
+     */
+    public static int featuredIndex(String q, List<SearchResult> results) {
+        if (results == null || results.isEmpty()) {
+            return -1;
+        }
+        int matches = titleMatches(q, results);
+        if (titleMatches(q, results.subList(0, 1)) == 1) {
+            return matches >= NARROW_MIN_MATCHES ? 0 : -1;
+        }
+        if (matches < NARROW_MIN_MATCHES_WITHOUT_FIRST) {
+            return -1;
+        }
+        for (int i = 1; i < Math.min(TOP_N, results.size()); i++) {
+            if (titleMatches(q, results.subList(i, i + 1)) == 1) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /** 第一名以外、來自知名電影網站的結果,每個網站只列一次。 */
