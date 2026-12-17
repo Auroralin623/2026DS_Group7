@@ -50,7 +50,13 @@
 
             <div class="results-main">
                 <section class="featured" th:if="${featured != null}">
-                    <div class="featured-art" aria-hidden="true">
+                    <a class="featured-art" th:if="${film != null}" th:href="${film.watchUrl}" target="_blank" rel="noopener noreferrer"
+                       th:attr="aria-label=${film.hasProviders()} ? #{featured.watch(${film.name})} : #{featured.youtube(${film.name})}">
+                        <img th:if="${film.posterUrl != null}" th:src="${film.posterUrl}" th:alt="${film.name}" loading="lazy" referrerpolicy="no-referrer"
+                             onerror="this.remove()">
+                        <span class="featured-play" aria-hidden="true">▶</span>
+                    </a>
+                    <div class="featured-art" th:if="${film == null}" aria-hidden="true">
                         <svg viewBox="0 0 120 160"><rect class="fa-frame" x="6" y="6" width="108" height="148" rx="8"/>
                             <g class="fa-holes"><rect x="12" y="14" width="8" height="10" rx="2"/><rect x="12" y="34" width="8" height="10" rx="2"/><rect x="12" y="54" width="8" height="10" rx="2"/><rect x="12" y="74" width="8" height="10" rx="2"/><rect x="12" y="94" width="8" height="10" rx="2"/><rect x="12" y="114" width="8" height="10" rx="2"/><rect x="12" y="134" width="8" height="10" rx="2"/><rect x="100" y="14" width="8" height="10" rx="2"/><rect x="100" y="34" width="8" height="10" rx="2"/><rect x="100" y="54" width="8" height="10" rx="2"/><rect x="100" y="74" width="8" height="10" rx="2"/><rect x="100" y="94" width="8" height="10" rx="2"/><rect x="100" y="114" width="8" height="10" rx="2"/><rect x="100" y="134" width="8" height="10" rx="2"/></g>
                             <path class="fa-play" d="M50 64 L76 80 L50 96 Z"/></svg>
@@ -60,6 +66,14 @@
                         <h2><a th:href="${featured.url}" th:text="${featured.title}" target="_blank" rel="noopener noreferrer">Title</a></h2>
                         <p class="featured-found" th:text="#{featured.found(${featuredMatches}, ${topN})}">Found in 3 of the top 5 results</p>
                         <p class="featured-snippet" th:unless="${featured.snippet.isEmpty()}" th:text="${featured.snippet}">Snippet</p>
+                        <div class="featured-watch" th:if="${film != null}">
+                            <a class="watch-button" th:href="${film.watchUrl}" target="_blank" rel="noopener noreferrer"
+                               th:text="${film.hasProviders()} ? #{featured.watch(${film.name})} : #{featured.youtube(${film.name})}">Where to watch</a>
+                            <span class="featured-film" th:if="${film.fromTmdb}"
+                                  th:text="${film.year.isEmpty()} ? ${film.name} : ${film.name} + ' (' + ${film.year} + ')'">Film (2025)</span>
+                            <p class="featured-providers" th:if="${film.hasProviders()}"
+                               th:text="#{featured.providers(${#strings.listJoin(film.providers, ', ')})}">Available on Netflix · Source: JustWatch</p>
+                        </div>
                         <div class="featured-sources" th:unless="${sources.isEmpty()}">
                             <h3 th:text="#{featured.sources}">Related sources</h3>
                             <ul class="tags">

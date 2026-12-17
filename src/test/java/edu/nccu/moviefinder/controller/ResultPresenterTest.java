@@ -57,6 +57,32 @@ class ResultPresenterTest {
     }
 
     @Test
+    void titlesInBookTitleMarksStillMatchTheFilm() {
+        List<SearchResult> list = results(
+                "《水餃皇后》影評｜水餃品牌發跡故事", "https://a.example",
+                "「水餃皇后」5月1日上映", "https://b.example",
+                "香港電影台 - 短評《水餃皇后》", "https://c.example");
+
+        assertEquals(2, ResultPresenter.titleMatches("水餃皇后", list));
+        assertTrue(ResultPresenter.isNarrow("水餃皇后", list));
+        assertEquals("水餃皇后》影評", ResultPresenter.withoutOpeningMarks("《水餃皇后》影評"));
+    }
+
+    @Test
+    void titlesWithALeadingTagStillMatchTheFilm() {
+        List<SearchResult> list = results(
+                "【影評心得】《鬼滅之刃：無限城篇》：華麗視覺背後", "https://a.example",
+                "《「鬼滅之刃」無限城篇 第一章》影評", "https://b.example",
+                "[影評] 鬼滅之刃 無限列車篇", "https://c.example",
+                "【鬼滅之刃】無限城篇心得", "https://d.example",
+                "【影評】寄生上流", "https://e.example");
+
+        assertEquals(4, ResultPresenter.titleMatches("鬼滅之刃", list));
+        assertTrue(ResultPresenter.isNarrow("鬼滅之刃", list));
+        assertEquals("《鬼滅之刃》", ResultPresenter.withoutLeadingTags("【影評】【雷】《鬼滅之刃》"));
+    }
+
+    @Test
     void themeSearchIsBroad() {
         List<SearchResult> list = results(
                 "The 20 Best Animal Movies", "https://a.example",

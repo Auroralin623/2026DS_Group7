@@ -120,11 +120,31 @@ public final class ResultPresenter {
         }
         int matches = 0;
         for (SearchResult r : results.subList(0, Math.min(TOP_N, results.size()))) {
-            if (r.getTitle() != null && r.getTitle().toLowerCase(Locale.ROOT).startsWith(core)) {
+            if (r.getTitle() != null && startsWithFilm(r.getTitle(), core)) {
                 matches++;
             }
         }
         return matches;
+    }
+
+    /**
+     * 標題開頭是不是這部片。開頭的書名號、引號會略過(「《水餃皇后》影評」),
+     * 開頭的分類標籤也會略過(「【影評】《鬼滅之刃》」),但片名本身放在【】裡也算(「【鬼滅之刃】無限城篇」)。
+     */
+    static boolean startsWithFilm(String title, String core) {
+        String lower = title.toLowerCase(Locale.ROOT);
+        return withoutOpeningMarks(lower).startsWith(core)
+                || withoutOpeningMarks(withoutLeadingTags(lower)).startsWith(core);
+    }
+
+    /** 去掉標題開頭的書名號、引號和括號,例如「《水餃皇后》影評」→「水餃皇后》影評」。 */
+    static String withoutOpeningMarks(String title) {
+        return title.replaceFirst("^[\\s《〈「『【〔(（\\[\"“'‘]+", "");
+    }
+
+    /** 去掉標題開頭的分類標籤,例如「【影評】【雷】《鬼滅之刃》」→「《鬼滅之刃》」。 */
+    static String withoutLeadingTags(String title) {
+        return title.replaceFirst("^(\\s*[【\\[〔][^】\\]〕]{1,12}[】\\]〕])+\\s*", "");
     }
 
     /** 是否像在搜尋某一部電影(而不是廣泛的主題)。是的話,第一名會放大成 Top match。 */

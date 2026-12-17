@@ -74,6 +74,16 @@ export COHERE_API_KEY=你的 Cohere 金鑰
 ./mvnw spring-boot:run
 ```
 
+### Top match 的海報和觀看連結(選用)
+
+有設定 `TMDB_API_KEY` 時,Top match 卡片會顯示 TMDB 的電影海報;點海報或按鈕會打開 TMDB 的「在哪裡看」頁面,列出台灣可以看這部片的平台(資料來自 JustWatch)。沒設定或 TMDB 查不到這部片時,改用網頁自己的分享圖片,按鈕連到 YouTube 搜尋。
+
+申請方式:到 https://www.themoviedb.org/signup 註冊,登入後到 https://www.themoviedb.org/settings/api 申請,非商業用途免費。設定頁上的「API Key」和「API Read Access Token」兩種都可以用。
+
+```bash
+export TMDB_API_KEY=你的 TMDB 金鑰
+```
+
 ## Stage 1 / Stage 2 命令列展示
 
 待 Member A、B、E 的部分完成後即可使用:
