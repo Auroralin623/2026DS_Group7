@@ -25,10 +25,16 @@ index.html → SearchController → SearchService.search(q)
 ## 計分公式
 
 ```
-WebPage.score    = Σ count(k_i) × weight(k_i)
+WebPage.score    = Σ weight(k_i) × log2(1 + count(k_i))
 WebNode.nodeScore = webPage.score + 0.5 × Σ min(child.nodeScore, webPage.score)
-WebTree.totalScore = root.nodeScore
+WebTree.totalScore = root.nodeScore × titleFactor
+titleFactor       = 3,標題有電影、影評、紀錄片、film、movie 等字時;否則 1
 ```
+
+- **次數效果遞減(log2):** 出現 1 次 = 1 × 權重,7 次 = 3 倍,63 次 = 6 倍。直接用次數 × 權重時,把同一個詞列出幾十次的標籤頁會遠遠領先(長度偏差)。
+- **標題倍數:** 內文的電影用語常常只是網站選單,標題比較可靠。搜尋「攝護腺癌」時,原本第 6 名「紀錄片《慢慢來》入選電影節」是唯一和電影有關的結果。
+- 「電影用語比例」的過濾(`keepTreesAboutFilms`)仍用次數 × 權重計算,門檻和以前相同。
+- **搜尋頁、標籤頁不展開子網頁:** 網址有 `/search/`、`/tag/`、`/tags/` 或 `?q=` 這類參數,而且標題看不出和電影有關的網站(例如 `ctwant.com/search/攝護腺癌`),只計主頁。它的子網頁是其他關鍵字的搜尋頁,會重複出現同一個詞,加起來比主頁本身還多分。電影網站自己的標籤頁照常展開。
 
 ## 必須遵守的約定
 
@@ -100,7 +106,7 @@ WebTree.totalScore = root.nodeScore
 
 ### 內文長度偏差(Member A,W12)
 
-長網頁的關鍵字次數天生較多,proposal §5.4 也提到這點。調校權重時可比較是否要依內文長度正規化。
+長網頁的關鍵字次數天生較多,proposal §5.4 也提到這點。已改用 log2(1 + 次數) 讓次數的效果遞減(見計分公式)。
 
 ### 動態載入的網頁(Member B)
 

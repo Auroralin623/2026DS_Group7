@@ -29,14 +29,14 @@ class SearchServiceBreakdownTest {
                 "Root",
                 new WordCounter(
                         "https://example.com",
-                        "movie movie review"));
+                        "movie movie movie review"));
 
         WebPage childPage = new WebPage(
                 "https://example.com/sub",
                 "Child",
                 new WordCounter(
                         "https://example.com/sub",
-                        "movie review review"));
+                        "movie review review review"));
 
         WebNode root = new WebNode(rootPage);
         root.addChild(new WebNode(childPage));
@@ -76,12 +76,12 @@ void breakdownHandlesNegativeWeightsAndDeepNodes() {
     WebNode child = new WebNode(new WebPage(
             "https://example.com/sub", "Child",
             new WordCounter("https://example.com/sub",
-                    "movie movie ticket")));
+                    "movie movie movie ticket")));
 
     WebNode grandchild = new WebNode(new WebPage(
             "https://example.com/deep", "Grandchild",
             new WordCounter("https://example.com/deep",
-                    "movie ticket ticket")));
+                    "movie ticket ticket ticket")));
 
     root.addChild(child);
     child.addChild(grandchild);
@@ -103,6 +103,38 @@ void breakdownHandlesNegativeWeightsAndDeepNodes() {
             .sum();
 
     assertEquals(4.5, tree.getTotalScore(), 1e-9);
+    assertEquals(tree.getTotalScore(), sum, 1e-9);
+}
+
+@Test
+void breakdownIncludesTheTitleFactor() {
+    SearchService service =
+            new SearchService(null, null, null, null, null);
+
+    KeywordList kws = new KeywordList();
+    kws.add(new Keyword("movie", 5));
+    kws.add(new Keyword("review", 2));
+
+    WebNode root = new WebNode(new WebPage(
+            "https://example.com", "Best Cat Movies",
+            new WordCounter("https://example.com", "movie review")));
+    root.addChild(new WebNode(new WebPage(
+            "https://example.com/sub", "https://example.com/sub",
+            new WordCounter("https://example.com/sub", "movie"))));
+
+    WebTree tree = new WebTree(root);
+    tree.setPostOrderScore(kws);
+
+    HashMap<String, Double> breakdown =
+            service.calculateBreakdown(tree, kws);
+
+    double factor = WebTree.TITLE_FILM_FACTOR;
+    assertEquals((5 + 0.5 * 5) * factor, breakdown.get("movie"), 1e-9);
+    assertEquals(2 * factor, breakdown.get("review"), 1e-9);
+
+    double sum = breakdown.values().stream()
+            .mapToDouble(Double::doubleValue)
+            .sum();
     assertEquals(tree.getTotalScore(), sum, 1e-9);
 }
 

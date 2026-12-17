@@ -25,6 +25,13 @@ public class WordCounter {
     private static final ConcurrentHashMap<String, Long> FAILED_AT = new ConcurrentHashMap<>();
     /** 記住失敗多久。太短會在同一次搜尋的兩輪裡重複等同一個壞網站,太長則網站恢復了也抓不到。 */
     static final long FAILURE_MEMORY_MS = 10 * 60 * 1000L;
+    /**
+     * 搜尋引擎(Tavily)替搜尋結果抓好的內文。Tavily 會執行 JavaScript,所以靠瀏覽器產生內容的網站,
+     * Jsoup 讀不到,Tavily 卻讀得到。只有搜尋結果的主頁有,子網頁沒有。
+     */
+    private static final ConcurrentHashMap<String, String> SEARCH_ENGINE_TEXT = new ConcurrentHashMap<>();
+    /** Jsoup 讀到的字數少於這個數字時,視為沒讀到內文(只有標題或「請啟用 JavaScript」),改用搜尋引擎的內文。 */
+    static final int MIN_PAGE_TEXT_LENGTH = 200;
 
     private final String url;
     private volatile String content;
@@ -55,6 +62,33 @@ public class WordCounter {
         CONTENT_CACHE.clear();
         CANONICAL_URLS.clear();
         FAILED_AT.clear();
+        SEARCH_ENGINE_TEXT.clear();
+    }
+
+    /** 記下搜尋引擎替這個網址抓好的內文,Jsoup 讀不到內文時使用。 */
+    public static void rememberSearchEngineText(String url, String text) {
+        if (url == null || text == null || text.isBlank()) {
+            return;
+        }
+        if (SEARCH_ENGINE_TEXT.size() >= MAX_CACHE_SIZE) {
+            SEARCH_ENGINE_TEXT.clear();
+        }
+        SEARCH_ENGINE_TEXT.put(url, text);
+    }
+
+    /**
+     * Jsoup 讀到的內文太短(fetched 為 null 表示抓取失敗)且搜尋引擎有較長的內文時,回傳搜尋引擎的內文;
+     * 否則回傳 null。
+     */
+    static String searchEngineTextFor(String url, String fetched) {
+        if (url == null || (fetched != null && fetched.length() >= MIN_PAGE_TEXT_LENGTH)) {
+            return null;
+        }
+        String text = SEARCH_ENGINE_TEXT.get(url);
+        if (text == null || (fetched != null && text.length() <= fetched.length())) {
+            return null;
+        }
+        return text;
     }
 
     /** 這個網址是否在不久前抓取失敗過。超過 FAILURE_MEMORY_MS 的紀錄會被清掉。 */
@@ -119,6 +153,11 @@ public class WordCounter {
 
         if (useSharedCache) {
             if (failedRecently(url, System.currentTimeMillis())) {
+                String fallback = searchEngineTextFor(url, null);
+                if (fallback != null) {
+                    this.content = fallback;
+                    return fallback;
+                }
                 throw new IOException("Previously failed URL (skipped retry): " + url);
             }
             String cached = CONTENT_CACHE.get(url);
@@ -130,6 +169,12 @@ public class WordCounter {
 
         try {
             String fetched = fetchContent();
+            if (useSharedCache) {
+                String fallback = searchEngineTextFor(url, fetched);
+                if (fallback != null) {
+                    fetched = fallback;
+                }
+            }
             this.content = fetched;
             if (useSharedCache && fetched != null) {
                 if (CONTENT_CACHE.size() >= MAX_CACHE_SIZE) {
@@ -142,6 +187,12 @@ public class WordCounter {
             // 被搜尋的時間上限中斷(執行緒被 interrupt)不是網站的問題,不記成失敗,下次搜尋還會再抓。
             if (useSharedCache && !Thread.currentThread().isInterrupted()) {
                 rememberFailure(url, System.currentTimeMillis());
+            }
+            // 網站擋掉爬蟲或連線失敗時,搜尋引擎可能已經讀到內文
+            String fallback = useSharedCache ? searchEngineTextFor(url, null) : null;
+            if (fallback != null) {
+                this.content = fallback;
+                return fallback;
             }
             throw e;
         }

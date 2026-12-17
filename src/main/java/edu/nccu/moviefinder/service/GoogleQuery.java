@@ -87,6 +87,9 @@ public LinkedHashMap<String, String> query(String q) throws IOException {
         body.put("query", q);
         body.put("max_results", Math.max(1, Math.min(MAX_RESULTS_LIMIT, maxResults)));
         body.put("safe_search", true);
+        // 順便取回每個結果的純文字內文。Tavily 會執行 JavaScript,Jsoup 讀不到內文的網站可以改用這份
+        // (見 WordCounter.rememberSearchEngineText)。依 Tavily 文件,basic 搜尋仍是每次 1 credit。
+        body.put("include_raw_content", "text");
         return body;
     }
 
@@ -143,6 +146,9 @@ public LinkedHashMap<String, String> query(String q) throws IOException {
                 continue;
             }
             String title = item.path("title").asString("").trim();
+            if (!results.containsKey(url)) {
+                WordCounter.rememberSearchEngineText(url, item.path("raw_content").asString(""));
+            }
             results.putIfAbsent(url, title.isEmpty() ? url : title);
         }
         return results;

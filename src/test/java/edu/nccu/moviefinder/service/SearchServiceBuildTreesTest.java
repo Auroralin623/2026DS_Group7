@@ -1,6 +1,7 @@
 package edu.nccu.moviefinder.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.nccu.moviefinder.model.WebPage;
@@ -272,5 +273,38 @@ class SearchServiceBuildTreesTest {
     @Test
     void noResultsMeansNoTrees() {
         assertTrue(service(new SubLinkCrawler(5)).buildTrees(new LinkedHashMap<>()).isEmpty());
+    }
+
+    @Test
+    void searchAndTagPagesAreRecognisedFromThePathOrQuery() {
+        assertTrue(SearchService.isListingPage("https://www.ctwant.com/search/%E6%94%9D/"));
+        assertTrue(SearchService.isListingPage("https://vocus.cc/tags/%E6%9E%97"));
+        assertTrue(SearchService.isListingPage("https://blog.example/tag/cat+movie"));
+        assertTrue(SearchService.isListingPage("https://news.example/list?q=cat"));
+        assertFalse(SearchService.isListingPage("https://health.tvbs.com.tw/cancer/361035"));
+        // 網域名稱或文章網址裡剛好有這些字不算
+        assertFalse(SearchService.isListingPage("https://search.example/article/1"));
+        assertFalse(SearchService.isListingPage("https://blog.example/tagged-cats-movie-review"));
+    }
+
+    @Test
+    void nonFilmListingPagesAreNotExpanded() {
+        SubLinkCrawler crawler = new SubLinkCrawler(5) {
+            @Override
+            public List<String> getSubLinks(String url) {
+                return List.of(url + "/sub");
+            }
+        };
+        SearchService service = service(crawler);
+
+        // 新聞網站的搜尋頁:只留主頁
+        assertEquals(0, service.buildTree("https://www.ctwant.com/search/x", "「攝護腺癌」相關新聞 | CTWANT")
+                .getRoot().getChildren().size());
+        // 電影網站的標籤頁:標題有 movies,照常展開
+        assertEquals(1, service.buildTree("https://bestsimilar.com/tag/692-cooking", "Cooking movies | Best and New films")
+                .getRoot().getChildren().size());
+        // 一般文章照常展開
+        assertEquals(1, service.buildTree("https://health.example/cancer/1", "攝護腺癌治療")
+                .getRoot().getChildren().size());
     }
 }

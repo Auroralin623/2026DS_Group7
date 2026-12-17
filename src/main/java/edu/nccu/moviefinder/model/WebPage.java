@@ -43,10 +43,23 @@ public class WebPage {
         for (Keyword keyword : kws.getList()) {
             int count = counter.countKeyword(keyword.getName());
             newCounts.put(keyword.getName(), count);
-            newScore += count * keyword.getWeight();
+            newScore += termScore(count, keyword.getWeight());
         }
         counts = newCounts;
         score = newScore;
+    }
+
+    /**
+     * 一個關鍵字在一頁裡的分數:weight × log2(1 + count)。
+     * 出現 1 次 = 1 × weight,之後每多出現一倍才多 1 × weight(3 次 = 2 倍、7 次 = 3 倍、63 次 = 6 倍)。
+     * 直接用 count × weight 時,把同一個詞列出幾十次的標籤頁、長篇文章會遠遠領先(長度偏差)。
+     * SearchService 的分數明細也用這個公式,明細加總才會等於總分。
+     */
+    public static double termScore(int count, double weight) {
+        if (count <= 0) {
+            return 0.0;
+        }
+        return weight * Math.log(1 + count) / Math.log(2);
     }
 
     public String getUrl() {

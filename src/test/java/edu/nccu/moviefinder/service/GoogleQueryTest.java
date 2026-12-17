@@ -37,6 +37,18 @@ class GoogleQueryTest {
     }
 
     @Test
+    void requestsAskForThePageTextAndRememberIt() {
+        assertEquals("text", new GoogleQuery("key", 20).requestBody("cat").get("include_raw_content"));
+
+        WordCounter.clearCache();
+        String text = "cat movie ".repeat(40);
+        new GoogleQuery("key", 20).parse("{\"results\":[{\"url\":\"https://js.example/\",\"title\":\"T\","
+                + "\"raw_content\":\"" + text + "\"}]}");
+        assertEquals(text, WordCounter.searchEngineTextFor("https://js.example/", null));
+        WordCounter.clearCache();
+    }
+
+    @Test
     void parseReturnsEmptyWhenThereAreNoResults() {
         assertTrue(new GoogleQuery("key", 20).parse("{\"query\":\"cat\"}").isEmpty());
     }
