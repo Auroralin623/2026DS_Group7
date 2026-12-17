@@ -29,6 +29,10 @@
                 <h2 th:text="#{about.source.title}">Data source</h2>
                 <p th:text="#{about.source.body}">Search results come from the Tavily Search API.</p>
                 <p class="about-note" th:text="#{about.source.note}">Why Tavily.</p>
+                <p class="about-tmdb">
+                    <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer"><img th:src="@{/images/tmdb-logo.svg}" src="/images/tmdb-logo.svg" alt="TMDB" width="123" height="16"></a>
+                    <span th:text="#{about.source.tmdb}">This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+                </p>
             </section>
             <section class="panel">
                 <h2 th:text="#{about.team.title}">Team</h2>

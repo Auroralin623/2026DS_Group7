@@ -1,6 +1,7 @@
 package edu.nccu.moviefinder.controller;
 
 import edu.nccu.moviefinder.model.SearchResult;
+import edu.nccu.moviefinder.service.FilmFinder;
 import edu.nccu.moviefinder.service.SearchService;
 import edu.nccu.moviefinder.service.SearchUnavailableException;
 import jakarta.servlet.http.HttpServletResponse;
@@ -25,8 +26,16 @@ public class SearchController {
     private final SearchService searchService;
     private final RecentSearches recent = new RecentSearches();
 
+    /** Top match 的海報和觀看連結;沒有注入(測試)時卡片照舊只連到網頁。 */
+    private FilmFinder filmFinder;
+
     public SearchController(SearchService searchService) {
         this.searchService = searchService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setFilmFinder(FilmFinder filmFinder) {
+        this.filmFinder = filmFinder;
     }
 
     @GetMapping("/")
@@ -63,6 +72,8 @@ public class SearchController {
         model.addAttribute("active", "search");
         model.addAttribute("results", results);
         model.addAttribute("featured", narrow ? results.get(0) : null);
+        model.addAttribute("film", narrow && filmFinder != null
+                ? filmFinder.find(q, results.get(0).getTitle(), results.get(0).getUrl()) : null);
         model.addAttribute("featuredMatches", ResultPresenter.titleMatches(q, results));
         model.addAttribute("topN", Math.min(ResultPresenter.TOP_N, results.size()));
         model.addAttribute("sources", narrow ? ResultPresenter.relatedSources(results) : List.of());
