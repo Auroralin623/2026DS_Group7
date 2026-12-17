@@ -26,8 +26,8 @@ public class WordCounter {
     /** 記住失敗多久。太短會在同一次搜尋的兩輪裡重複等同一個壞網站,太長則網站恢復了也抓不到。 */
     static final long FAILURE_MEMORY_MS = 10 * 60 * 1000L;
     /**
-     * 搜尋引擎(Tavily)替搜尋結果抓好的內文。Tavily 會執行 JavaScript,所以靠瀏覽器產生內容的網站,
-     * Jsoup 讀不到,Tavily 卻讀得到。只有搜尋結果的主頁有,子網頁沒有。
+     * 搜尋引擎(Tavily)替搜尋結果擷取的摘要。Tavily 會執行 JavaScript,所以靠瀏覽器產生內容的網站,
+     * Jsoup 讀不到,Tavily 的摘要裡卻有內容。只有搜尋結果的主頁有,子網頁沒有。
      */
     private static final ConcurrentHashMap<String, String> SEARCH_ENGINE_TEXT = new ConcurrentHashMap<>();
     /** Jsoup 讀到的字數少於這個數字時,視為沒讀到內文(只有標題或「請啟用 JavaScript」),改用搜尋引擎的內文。 */

@@ -590,6 +590,7 @@ protected String normalizeUrl(String url) {
      * 把一個網站建成 WebTree(根節點 + 最多 maxLinks 個子節點)。
      * 標題看不出和電影有關的搜尋頁、標籤頁(isListingPage)不找子網頁:它的子網頁是別的搜尋結果,
      * 不是這個網站談同一個主題的證據。電影網站自己的標籤頁(例如「Cooking movies | Best and New films」)照常展開。
+     * 任何網站的子網頁如果是搜尋頁、標籤頁,也不加進樹裡。
      */
     protected WebTree buildTree(String url, String title) {
       // 1. 建立首頁，並包成根節點
@@ -610,6 +611,11 @@ protected String normalizeUrl(String url) {
 
         // 4. 把子網頁加入根節點
         for (String link : links) {
+            // 搜尋頁、標籤頁不當子網頁:它們把搜尋的詞列出幾十次,一篇普通新聞會因為連到
+            // tw.news.yahoo.com/tag/攝護腺癌 這種頁面就排到第一名
+            if (isListingPage(link)) {
+                continue;
+            }
             WebPage childPage = newPage(link, link);
             WebNode childNode = new WebNode(childPage);
             root.addChild(childNode);

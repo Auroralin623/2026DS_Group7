@@ -292,7 +292,7 @@ class SearchServiceBuildTreesTest {
         SubLinkCrawler crawler = new SubLinkCrawler(5) {
             @Override
             public List<String> getSubLinks(String url) {
-                return List.of(url + "/sub");
+                return List.of("https://site.example/article/1");
             }
         };
         SearchService service = service(crawler);
@@ -306,5 +306,19 @@ class SearchServiceBuildTreesTest {
         // 一般文章照常展開
         assertEquals(1, service.buildTree("https://health.example/cancer/1", "攝護腺癌治療")
                 .getRoot().getChildren().size());
+    }
+
+    @Test
+    void listingPagesAreNotAddedAsSubpages() {
+        SubLinkCrawler crawler = new SubLinkCrawler(5) {
+            @Override
+            public List<String> getSubLinks(String url) {
+                return List.of("https://tw.news.yahoo.com/tag/%E6%94%9D", "https://tw.news.yahoo.com/news-story/");
+            }
+        };
+        WebTree tree = service(crawler).buildTree("https://tw.news.yahoo.com/psa-1.html", "PSA指數揪攝護腺癌");
+
+        assertEquals(1, tree.getRoot().getChildren().size());
+        assertEquals("https://tw.news.yahoo.com/news-story/", tree.getRoot().getChildren().get(0).getWebPage().getUrl());
     }
 }
