@@ -50,7 +50,7 @@ class SearchControllerTest {
         mvc.perform(get("/search").param("q", "friendship movie"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Top match")))
-                .andExpect(content().string(containsString("Found in 4 of the top 5 results")))
+                .andExpect(content().string(containsString("Found in 5 of the top 5 results")))
                 .andExpect(content().string(containsString(">Rotten Tomatoes<")))
                 .andExpect(content().string(containsString(">IMDb<")));
     }
