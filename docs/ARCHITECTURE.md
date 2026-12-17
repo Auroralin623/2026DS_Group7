@@ -52,7 +52,7 @@ titleFactor       = 3,標題有電影、影評、紀錄片、film、movie 等字
 
 ## Top match 卡片(TMDB)
 
-搜尋像是某一部電影的片名時(前 5 名中至少 2 筆標題以搜尋字詞開頭,而且第 1 名也是),第 1 名會放大成 Top match。標題開頭的《「『【這類符號不算,所以「《水餃皇后》影評」也算以「水餃皇后」開頭。
+搜尋像是某一部電影的片名時(前 5 名中至少 2 筆標題以搜尋字詞開頭,而且第 1 名也是),第 1 名會放大成 Top match。標題開頭的《「『【這類符號不算,所以「《水餃皇后》影評」也算以「水餃皇后」開頭。英文影評開頭的「Review:」「Movie review -」「Film Review:」也會先去掉,所以「REVIEW: “Inception” (2010)」算以「Inception」開頭;後面一定要接冒號或破折號,「Review of the year」不會被去掉。只看「包含」不夠,因為「39 Movies about Friendship」這種片單也包含搜尋字詞。
 
 `FilmFinder` 負責卡片上的海報和觀看連結:
 

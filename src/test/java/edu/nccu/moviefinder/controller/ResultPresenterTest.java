@@ -133,6 +133,27 @@ class ResultPresenterTest {
     }
 
     @Test
+    void reviewTitlesThatPutReviewBeforeTheFilmNameStillMatch() {
+        List<SearchResult> list = results(
+                "REVIEW: “Inception” (2010) – Keith & the Movies", "https://a.example",
+                "Movie review: Inception directed by Christopher Nolan", "https://b.example",
+                "Movie Review - Inception | The Movie Guys", "https://c.example",
+                "‘Inception’ movie review: Christopher Nolan’s mind-bending masterpiece", "https://d.example",
+                "Film Review: “Inception” ★★★★ (4/5) – The Cinephile Fix", "https://e.example");
+
+        assertEquals(5, ResultPresenter.titleMatches("inception", list));
+        assertEquals(0, ResultPresenter.featuredIndex("inception", list));
+    }
+
+    @Test
+    void reviewPrefixNeedsASeparatorAndDoesNotTurnAListIntoAFilm() {
+        assertFalse(ResultPresenter.startsWithFilm("Review of the year: Inception tops the list", "inception"));
+        assertFalse(ResultPresenter.startsWithFilm("Reviews: Inception movies like it", "inception"));
+        assertFalse(ResultPresenter.startsWithFilm("Review: 39 Movies about Friendship", "friendship"));
+        assertTrue(ResultPresenter.startsWithFilm("Film review — Inception", "inception"));
+    }
+
+    @Test
     void emptyResultsAreNotNarrow() {
         assertFalse(ResultPresenter.isNarrow("dog", List.of()));
         assertTrue(ResultPresenter.relatedSources(List.of()).isEmpty());

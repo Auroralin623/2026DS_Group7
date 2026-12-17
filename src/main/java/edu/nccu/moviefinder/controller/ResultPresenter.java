@@ -26,6 +26,9 @@ public final class ResultPresenter {
     /** 搜尋字詞後面接這些字的標題是片單,不是那部片,例如「Friendship movies | Best and New films」。 */
     private static final java.util.regex.Pattern LIST_AFTER_QUERY = java.util.regex.Pattern.compile(
             "^[\\s:：-]*(movies|films|電影推薦|電影清單|相關電影|片單)");
+    /** 英文影評標題開頭的「Review:」「Movie review -」,只認小寫(startsWithFilm 已先轉小寫)。 */
+    private static final java.util.regex.Pattern REVIEW_PREFIX = java.util.regex.Pattern.compile(
+            "^\\s*(?:(?:movie|film)\\s+)?reviews?\\s*[:：|\\-–—]\\s*");
     static final int MAX_SOURCES = 6;
     /** 一開始顯示的結果筆數,其餘按「顯示全部」才展開。和 style.css 的 .is-collapsed 規則一致。 */
     public static final int VISIBLE_RESULTS = 10;
@@ -138,7 +141,8 @@ public final class ResultPresenter {
      */
     static boolean startsWithFilm(String title, String core) {
         String lower = title.toLowerCase(Locale.ROOT);
-        for (String t : List.of(withoutOpeningMarks(lower), withoutOpeningMarks(withoutLeadingTags(lower)))) {
+        for (String t : List.of(withoutOpeningMarks(lower), withoutOpeningMarks(withoutLeadingTags(lower)),
+                withoutOpeningMarks(withoutReviewPrefix(lower)))) {
             if (t.startsWith(core) && !LIST_AFTER_QUERY.matcher(t.substring(core.length())).find()) {
                 return true;
             }
@@ -149,6 +153,15 @@ public final class ResultPresenter {
     /** 去掉標題開頭的書名號、引號和括號,例如「《水餃皇后》影評」→「水餃皇后》影評」。 */
     static String withoutOpeningMarks(String title) {
         return title.replaceFirst("^[\\s《〈「『【〔(（\\[\"“'‘]+", "");
+    }
+
+    /**
+     * 去掉英文影評標題開頭的「Review:」「Movie review -」「Film Review:」,
+     * 例如「REVIEW: "Inception" (2010)」→「"Inception" (2010)」。後面一定要有冒號或破折號,
+     * 「Review of the year」這種不會被去掉。
+     */
+    static String withoutReviewPrefix(String title) {
+        return REVIEW_PREFIX.matcher(title).replaceFirst("");
     }
 
     /** 去掉標題開頭的分類標籤,例如「【影評】【雷】《鬼滅之刃》」→「《鬼滅之刃》」。 */
