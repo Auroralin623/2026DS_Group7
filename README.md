@@ -61,6 +61,19 @@ Windows 的 PowerShell 請用 `$env:TAVILY_API_KEY="你的金鑰"` 設定。環�
 
 **不要把 API key 寫進任何會 commit 的檔案。**
 
+### AI 重新排序(選用)
+
+有設定 `COHERE_API_KEY` 時,會用 Cohere 的模型依意思重新排序前 15 名(見 [ARCHITECTURE.md](docs/ARCHITECTURE.md#ai-重新排序cohere-rerank))。沒設定也能正常搜尋,只是只用關鍵字排名。
+
+申請方式:到 https://dashboard.cohere.com/api-keys 註冊並建立 Trial key,免費,每月 1,000 次、每分鐘 10 次。一次搜尋只用 1 次。
+
+```bash
+export TAVILY_API_KEY=你的金鑰
+export COHERE_API_KEY=你的 Cohere 金鑰
+
+./mvnw spring-boot:run
+```
+
 ## Stage 1 / Stage 2 命令列展示
 
 待 Member A、B、E 的部分完成後即可使用:

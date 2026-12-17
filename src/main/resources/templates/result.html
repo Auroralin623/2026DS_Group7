@@ -78,6 +78,8 @@
                         <div class="result-body">
                             <a class="result-title" th:href="${r.url}" th:text="${r.title}" target="_blank" rel="noopener noreferrer">Title</a>
                             <p class="result-url" th:text="${r.url}">https://example.com</p>
+                            <p class="result-ai" th:if="${r.aiScore != null}"
+                               th:text="#{result.ai(${#numbers.formatInteger(r.aiScore * 100, 1)}, ${r.keywordRank})}">AI relevance 92% · keyword rank #8</p>
                             <p class="result-snippet" th:unless="${r.snippet.isEmpty()}" th:text="${r.snippet}">Snippet</p>
                             <details class="result-details" th:unless="${chips.isEmpty() and r.tree.root.children.isEmpty()}">
                                 <summary th:text="#{result.details}">Score details</summary>

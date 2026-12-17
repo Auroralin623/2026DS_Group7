@@ -76,6 +76,11 @@ public class WordCounter {
         SEARCH_ENGINE_TEXT.put(url, text);
     }
 
+    /** 搜尋引擎替這個網址擷取的摘要;沒有時回傳 null。AI 重新排序時附在網站文字裡。 */
+    public static String searchEngineTextOf(String url) {
+        return url == null ? null : SEARCH_ENGINE_TEXT.get(url);
+    }
+
     /**
      * Jsoup 讀到的內文太短(fetched 為 null 表示抓取失敗)且搜尋引擎有較長的內文時,回傳搜尋引擎的內文;
      * 否則回傳 null。

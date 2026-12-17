@@ -1136,6 +1136,13 @@ html:lang(zh-Hant) .hero-compare-note {
     text-overflow: ellipsis;
 }
 
+.result-ai {
+    margin: 4px 0 0;
+    color: var(--gold-strong);
+    font-size: 13px;
+    font-weight: 500;
+}
+
 .result-snippet {
     display: -webkit-box;
     margin: 6px 0 0;
