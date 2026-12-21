@@ -1,38 +1,88 @@
-# 成效評估
+# Evaluation Data and Method
 
-Proposal §5.4 和 Stage 6 用的資料放在這裡。Member A 負責和 Tavily 原始排名的比較,Member D 負責 LLM 比較,人工評分由全組分攤。
+This folder contains the datasets used to evaluate MovieFinder's ranking quality. The evaluation distinguishes the MovieFinder-versus-Tavily comparison from the external LLM comparison because they use different source sets and test coverage.
 
-## 檔案
+## Files
 
-| 檔案 | 內容 |
-|---|---|
-| `queries.csv` | 固定的測試查詢,評估期間不要更動 |
-| `judgments.csv` | 人工評分結果 |
+| File | Purpose | Coverage |
+|---|---|---|
+| `queries.csv` | Fixed primary test queries | 8 English queries: `cat`, `food`, `cooking`, `friendship`, `family`, `romance`, `thriller`, `AI` |
+| `judgments.csv` | Human relevance labels for MovieFinder and Tavily results | 10 queries: the 8 English queries plus 2 supplementary Chinese cases (`郁方`, `馬里亞納海溝`) |
+| `llm_results.csv` | Collected top-five results from external LLM search tools | 8 English queries × 3 tools × 5 results = 120 rows |
+| `relevance_result/url_relevance_strict_review.csv` | URL review record for the external LLM candidates | Includes URL access status, final URL, relevance judgment, reasoning, evidence basis, and confidence |
 
-## 評分方式
+`llm_results.csv` and `relevance_result/url_relevance_strict_review.csv` were added on the `feature/d-keyword-quality-2026-11-22` branch. Merge that branch into `main` to make these files available in the main-branch version of this folder.
 
-1. 每個查詢分別取 Tavily 原始排名、MovieFinder、各 LLM 的前 5 筆結果。
-2. **隱藏來源後再評分**,避免評分者偏向自己的系統。
-3. 每筆結果由兩人獨立評分,意見不同時由第三人決定。
-4. 判斷標準:這筆結果是否能幫使用者找到符合主題的電影。相關填 `1`,不相關填 `0`。
+## Relevance Criteria
 
-`judgments.csv` 欄位:
+A result is labeled relevant (`1`) when it can help a user discover movies related to the query theme. A result is labeled irrelevant (`0`) when it does not meaningfully support that movie-discovery intent.
 
+This is a task-specific criterion. In particular, a Tavily score of zero in this experiment means that none of the first five Tavily results for the evaluated queries met this project's movie-theme relevance criterion. It does not mean that Tavily is generally unable to find relevant information for ordinary web searches.
+
+## Precision@5
+
+```text
+Precision@5 = Number of relevant results in the top five / 5
 ```
+
+The average Precision@5 is calculated across the queries included in each evaluation set. Do not combine the two query sets without identifying which average is being reported:
+
+- **Primary set:** 8 fixed English queries.
+- **Supplementary set:** 2 Chinese cases added to examine additional multilingual/person-name/place-name behavior.
+- **Combined set:** all 10 queries.
+
+The report's MovieFinder-versus-Tavily results should retain the set distinction: MovieFinder's reported average is `0.925` on the eight fixed English queries and `0.78` on all ten queries; Tavily's reported average is `0.00` under the same relevance labels.
+
+## External LLM Comparison
+
+The external comparison includes ChatGPT, Claude, and Gemini. For each of the eight fixed English queries, the first five collected results from each tool are recorded in `llm_results.csv`, for 120 rows in total.
+
+These tools are external comparison sources. They are not the same as Cohere Rerank, which is an optional component inside MovieFinder's own search pipeline. Cohere is not one of the three external LLM sources in this dataset.
+
+The evaluation should record the prompt, tool/model information, and collection date where available. Search results can change over time, so this dataset is a record of the collected run rather than a guarantee that the same result order will recur.
+
+## URL Review and Evidence
+
+The strict-review CSV records more than whether an HTTP request succeeded. It includes:
+
+- whether the URL could be opened;
+- HTTP status and final URL when available;
+- the binary relevance label;
+- a short reason for the relevance decision;
+- the evidence basis; and
+- a confidence rating.
+
+A URL that cannot be opened directly is not automatically labeled irrelevant. In such cases, a judgment may be based on the indexed page title, search snippet, list/category description, or the final redirected destination. The review record should state which evidence was used. This makes the decision auditable while distinguishing direct page inspection from indirect evidence.
+
+## Rater and Methodological Limitations
+
+The current relevance labels were completed by a single evaluator (`rater = A` in `judgments.csv`). The dataset does **not** represent two independent raters, and there was no third-person adjudication process. The earlier planning description of a two-rater procedure should not be treated as the method actually used.
+
+Other limitations:
+
+- The query set is small and intentionally theme-focused.
+- Short or ambiguous queries such as `AI`, person names, and place names can have multiple plausible interpretations.
+- Some candidate pages may be blocked, redirected, or unavailable during review.
+- The relevance judgment is based on whether the page helps discover movies related to the theme, not on general website quality.
+- The current evaluation does not include a controlled experiment with TF-IDF keyword expansion enabled versus disabled. Therefore, the results do not isolate the causal effect of query expansion on Precision@5.
+- External LLM results are collected from separate tools and may not have identical retrieval capabilities or repeatability.
+
+## CSV Schemas
+
+`judgments.csv`:
+
+```text
 query,source,rank,url,rater,relevant
 ```
 
-`source` 填 `tavily`、`moviefinder`、`chatgpt`、`gemini` 或 `deepseek`。
+For the current Tavily-versus-MovieFinder dataset, `source` values are `tavily` and `moviefinder`.
 
-## 指標
+`llm_results.csv`:
 
+```text
+query,source,rank,title,url
 ```
-Precision@5 = 前 5 筆中相關的筆數 / 5
-```
 
-報告時列出每個來源在所有查詢上的平均值。
+Current external source values are `chatgpt`, `claude`, and `gemini`.
 
-## LLM 比較注意事項
-
-- 每個 LLM 使用相同的 prompt,並記錄模型版本和日期。
-- LLM 可能編造不存在的網址,所以每個網址都要實際開啟確認。打不開的算不相關。
+`relevance_result/url_relevance_strict_review.csv` contains additional review fields, including `opens`, `status_code`, `final_url`, `notes`, `relevance_reason`, `review_basis`, and `review_confidence`.

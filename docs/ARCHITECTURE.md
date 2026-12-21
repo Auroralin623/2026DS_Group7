@@ -1,144 +1,218 @@
-# 架構與介面約定
+# Architecture and Implementation Notes
 
-類別設計依照 proposal §3。本文件記錄實作時必須遵守的約定,以及和 proposal 不同的地方。
+This document describes the current MovieFinder implementation. The original proposal and development history are preserved separately in `docs/TEAM_PLAN.md` and the Git history. When implementation details differ from the original proposal, this document describes the current behavior.
 
-## 搜尋流程
+## 1. Search Flow
 
-```
-index.html → SearchController → SearchService.search(q)
-                                   │
-                                   ├─ KeywordList.defaultsFor(q)   初始關鍵字
-                                   ├─ KeywordExpander.expand(q)    "cat" → "cat movie"…
-                                   │
-                                   │  ┌── 最多 MAX_ROUND = 2 輪 ──────────────┐
-                                   │  │ GoogleQuery.query()     取得候選網站  │
-                                   │  │ SubLinkCrawler          最多 5 個子頁 │
-                                   │  │ PagePrefetcher          先抓好網頁    │
-                                   │  │ WebTree.setPostOrderScore 後序計分    │
-                                   │  │ Ranker.sort             QuickSort     │
-                                   │  │ KeywordExpander.deriveKeywords 新字詞 │
-                                   │  └───────────────────────────────────────┘
-                                   ├─ AiReranker(Cohere Rerank) 前 15 名重新排序,沒有金鑰時略過
-                                   ▼
-                        ArrayList<SearchResult> → result.html / compare.html
-```
-
-## 計分公式
-
-```
-WebPage.score    = Σ weight(k_i) × log2(1 + count(k_i))
-WebNode.nodeScore = webPage.score + 0.5 × Σ min(child.nodeScore, webPage.score)
-WebTree.totalScore = root.nodeScore × titleFactor
-titleFactor       = 3,標題有電影、影評、紀錄片、film、movie 等字時;否則 1
-```
-
-- **次數效果遞減(log2):** 出現 1 次 = 1 × 權重,7 次 = 3 倍,63 次 = 6 倍。直接用次數 × 權重時,把同一個詞列出幾十次的標籤頁會遠遠領先(長度偏差)。
-- **標題倍數:** 內文的電影用語常常只是網站選單,標題比較可靠。搜尋「攝護腺癌」時,原本第 6 名「紀錄片《慢慢來》入選電影節」是唯一和電影有關的結果。
-- 「電影用語比例」的過濾(`keepTreesAboutFilms`)仍用次數 × 權重計算,門檻和以前相同。
-- **搜尋頁、標籤頁不展開子網頁:** 網址有 `/search/`、`/tag/`、`/tags/` 或 `?q=` 這類參數,而且標題看不出和電影有關的網站(例如 `ctwant.com/search/攝護腺癌`),只計主頁。它的子網頁是其他關鍵字的搜尋頁,會重複出現同一個詞,加起來比主頁本身還多分。電影網站自己的標籤頁照常展開。任何網站的子網頁如果是搜尋頁、標籤頁,也不加進樹裡(例如一篇 Yahoo 新聞連到 `/tag/攝護腺癌`)。
-- **JS 網頁:** Jsoup 讀到的內文少於 200 字或抓取失敗時,改用 Tavily 回傳的摘要(`content`,約 500 字)。不要用 `include_raw_content`:加了以後 Tavily 回傳的是另一批結果,「攝護腺癌 電影」的第 1 名《慢慢來》會消失。
-
-## AI 重新排序(Cohere Rerank)
-
-關鍵字計分只會數字出現幾次,分不出「醫療新聞提到某位導演」和「在談一部電影」。最後一步把關鍵字排名的前 15 名交給 Cohere 的重新排序模型(`rerank-v5.0-fast`,支援中文),依意思判斷相關度後重新排序。
-
-- **一次搜尋只呼叫一次**,送出 15 個網站的標題、網址、Tavily 摘要和內文前 800 字。
-- **送出的查詢不是使用者打的字**,而是「以「攝護腺癌」為主題的電影:電影介紹、影評、紀錄片或片單」。只送「攝護腺癌」時,模型會把最好的醫療新聞排在前面。
-- **排序:** AI 相關度(0 到 1)高的在前,相同時依關鍵字名次;仍由 `Ranker` 的 QuickSort 排序。第 16 名以後照關鍵字名次接在後面。
-- **分數不變:** 「分數」和分數明細仍是關鍵字分數,明細加總仍等於分數。AI 相關度和原本的關鍵字名次另外顯示在每筆結果的網址下方。
-- **可以不用:** 沒有設定 `COHERE_API_KEY`、超過額度或連線失敗時,直接用關鍵字排名,搜尋不會失敗。
-- **額度:** Cohere 試用金鑰免費,每分鐘 10 次、每月 1,000 次,每個人各自申請。相同查詢 10 分鐘內會重用結果,不會重複呼叫。
-- **限制:** AI 只能重新排序 Tavily 給的候選網站;候選裡沒有的電影,它也找不回來。
-
-## Top match 卡片(TMDB)
-
-搜尋像是某一部電影的片名時(前 5 名中至少 2 筆標題以搜尋字詞開頭,而且第 1 名也是),第 1 名會放大成 Top match。標題開頭的《「『【這類符號不算,所以「《水餃皇后》影評」也算以「水餃皇后」開頭。英文影評開頭的「Review:」「Movie review -」「Film Review:」也會先去掉,所以「REVIEW: “Inception” (2010)」算以「Inception」開頭;後面一定要接冒號或破折號,「Review of the year」不會被去掉。只看「包含」不夠,因為「39 Movies about Friendship」這種片單也包含搜尋字詞。
-
-`FilmFinder` 負責卡片上的海報和觀看連結:
-
-1. **片名:** 第 1 名的標題裡有《片名》時用書名號裡的字,否則用搜尋字詞(去掉 movie、電影這類通用字)。
-2. **TMDB:** 用 `/3/search/movie`(language=zh-TW)找片名完全相同的電影,沒有時才接受片名包含搜尋字詞的第一部。海報用 `w342` 尺寸。再用 `/3/movie/{id}/watch/providers` 查台灣(`TW`)的平台。
-3. **連結:** 台灣有平台時連到 TMDB 的「在哪裡看」頁面,並列出平台名稱,註明資料來源是 JustWatch(TMDB 規定)。沒有平台時連到 YouTube 搜尋。
-4. **查不到時:** 沒有 `TMDB_API_KEY`、TMDB 查不到或連線失敗,圖片改用第 1 名網頁的 `og:image`,連結改成 YouTube 搜尋。圖片也讀不到時,顯示原本的電影圖示。
-5. 同一個片名和網址的結果會記住,重新整理頁面不會重新查詢。
-6. TMDB 規定要在 About 頁放 TMDB 的 logo,並寫「This product uses the TMDB API but is not endorsed or certified by TMDB.」,不要拿掉。
-
-## 必須遵守的約定
-
-這些約定會影響其他人的模組。要修改時請先在群組討論。
-
-1. **關鍵字清單是每次搜尋獨立的。** `SearchService` 是 Spring singleton,`KeywordList` 必須是區域變數,否則同時搜尋的使用者會互相污染。
-2. **單一失敗不可擴大。** 子網頁失敗時該頁算 0 分,網站失敗時略過該網站,都不可讓整次搜尋失敗。只有搜尋引擎整個無法使用時(沒有金鑰、Tavily 連不上),`search` 才丟出 `SearchUnavailableException`,介面會顯示「搜尋服務暫時無法使用」。
-3. **`breakdown` 加總必須等於 `score`。** 子網頁的貢獻要乘上折扣,深度為 d 的節點乘上 0.5^d。
-4. **`GoogleQuery` 回傳的順序就是搜尋引擎的排名。** 比較頁依賴這個順序,所以要用 `LinkedHashMap`。
-5. **使用者關鍵字的權重最高。** `keywords.csv` 和 `deriveKeywords` 的權重都必須低於 `KeywordList.USER_WEIGHT`。
-6. **`Ranker` 必須自己實作 QuickSort。** 不可使用內建排序。
-7. **`WebPage` 一律透過 `SearchService.newPage` 建立**,這樣測試才能不連網。
-
-## 和 Proposal 不同的地方
-
-| 項目 | Proposal | 實作 | 原因 |
-|---|---|---|---|
-| `SearchService.keywordList` | 欄位 | 區域變數 | singleton 的欄位會被同時搜尋的使用者共用 |
-| `GoogleQuery` | 欄位 `query`,`query()` 無參數 | `query(String q)` | 成為 Spring bean 後不能保存單次查詢的狀態 |
-| `GoogleQuery.query()` 回傳 | 標題 → 網址 | 網址 → 標題 | 不同網站可能同標題,以標題當 key 會遺失結果 |
-| `GoogleQuery` 資料來源 | §2 寫 SerpApi,§3.3 圖寫 Jsoup | Tavily | Google 不再開放新用戶申請搜尋 API,課程 HW8 改用 Tavily。類別名稱沿用 proposal |
-| `deriveKeywords` | `(topPages)` | `(topPages, originalQuery)` | 排除原始查詢並防止主題偏移時需要 |
-| `buildTree` | `(url)` | `(url, title)` | 標題來自搜尋引擎的結果 |
-| `runRound` | `(keywords)` | `(queries, kws)` | 查詢字串和計分關鍵字是兩回事 |
-| `SearchService` | 無 | 增加 `googleResults(q)`、`newPage(...)` | 比較頁需要搜尋引擎的原始結果,測試需要替換網頁來源 |
-| `WebPage`、`WebNode` | 無 | 增加 `fixture(...)` | 讓前端和 Ranker 不必等計分完成 |
-| `WebPage` | 無 | 增加 `getContent()` | `deriveKeywords` 需要內文 |
-| `MockSearchService`、`StageDemo` | 無 | 新增 | 支援平行開發,以及 Stage 1、2 的命令列展示 |
-| `Hw8SearchService` | 無 | 曾新增,已刪除 | HW8 要顯示真實結果,當時完整流程還沒完成。完整流程可用後已刪除,HW8 版本保留在 `hw8` 標籤 |
-| `SearchResult` | 欄位:rank、title、url、score、breakdown、tree | 新增可省略的 `snippet` 欄位 | 結果頁要顯示網頁摘要。原本 6 個參數的建構子照常可用,摘要為空字串時頁面不顯示 |
-| `SearchService` | 無 | 新增 `relatedKeywords(q)`,目前回傳空清單 | 結果頁的 Related Keywords。由 C、D 接上 `deriveKeywords`,回傳空清單時頁面隱藏該區塊 |
-| `PagePrefetcher` | 無 | 新增 | 平行抓取需要獨立的位置,否則 B 要改 A 和 C 的檔案 |
-
-## 已知風險
-
-### 關鍵字比對(Member B,W9 優先處理)
-
-從 Stage 0 移植的 `countKeyword` 比對的是子字串,而且連 HTML 標籤都會計入。實測結果:
-
-| 內容 | 關鍵字 | 目前結果 | 正確結果 |
-|---|---|--:|--:|
-| `category education cat` | `cat` | 3 | 1 |
-| `email said AI main` | `AI` | 4 | 1 |
-
-`cat` 和 `AI` 都是 proposal 的範例查詢,而且使用者關鍵字的權重最高,所以這個問題會直接影響排名。修正時要保留中文比對,因為中文沒有空格可以判斷單字邊界。
-
-### 單次搜尋的抓取量(Member B、C,W12 前處理)
-
-依 proposal 的上限估算,一次搜尋最多要抓:
-
-```
-10 個網站 × (1 根頁面 + 5 子頁面) × 2 輪 = 120 個網頁
+```text
+index.html
+   |
+SearchController
+   |
+SearchService.search(query)
+   |
+   +-- validate and normalize query
+   +-- KeywordList.defaultsFor(query)             original scoring keywords
+   +-- KeywordExpander.expand(query)              up to 3 localized movie-context queries
+   |
+   +-- Round 1: Tavily retrieval
+   |      |
+   |      +-- GoogleQuery.query(String)           legacy class name; calls Tavily
+   |      +-- URL normalization and deduplication
+   |      +-- SubLinkCrawler / PagePrefetcher      website tree construction and fetching
+   |      +-- WordCounter                         keyword matching
+   |      +-- WebTree post-order scoring
+   |      +-- Ranker.sort                          QuickSort
+   |
+   +-- KeywordExpander.deriveKeywords(top roots)   TF-IDF related terms, max 3
+   |
+   +-- If new related terms exist:
+   |      Round 2: Tavily retrieval with original query + derived terms
+   |      Merge and deduplicate both rounds
+   |      Re-score and sort using the original scoring keyword list
+   |
+   +-- apply result filtering
+   +-- optional AiReranker (Cohere Rerank, top 15)
+   +-- Top Match identification (TMDB integration is optional)
+   |
+   +-- result.html / compare.html
+          +-- Related Keywords (when available)
+          +-- keyword score and score breakdown
+          +-- optional AI relevance score and original keyword rank
 ```
 
-依 `tavily.max-results=10` 計算。如果依序抓取,每頁 5 秒逾時,最差情況要 10 分鐘,使用者不可能等這麼久。處理方式:
+The second round is conditional. It is not an unconditional second API call sequence. The derived keywords expand retrieval queries only; they are not added to the scoring keyword list. This separation helps reduce topic drift from actor names, character names, or individual film titles discovered on the first-round pages.
 
-- 在 `PagePrefetcher` 用執行緒池平行抓取。
-- 快取已抓過的網頁,第二輪不重抓。
-- 為整次搜尋設定時間上限,時間到就用已有的結果排名。
-- 若仍太慢,第二輪只重抓新出現的網站,或減少每輪的網站數。
+### Tavily adapter naming
 
-### Tavily 額度(Member E 在 HW8 時確認,之後由 Member C 管理)
+The class `GoogleQuery` retains a legacy name from the proposal-era design. Its current implementation calls the Tavily Search API. The name does not indicate that Google Search is used. The adapter preserves Tavily result order for comparison and merging logic.
 
-依 HW8 說明,Tavily 免費方案每月 1,000 次查詢。每個擴充查詢都是一次呼叫,`expand` 產生 3 個查詢、跑 2 輪時,一次完整搜尋約 6 次,全組一個月大約只能做 160 次完整搜尋。開發時請:
+## 2. Retrieval, Crawling, and Caching
 
-- 快取相同查詢的結果。
-- 平時用 mock profile 或 `tavily-sample.json` 開發。
-- 每個人用自己的金鑰,不要共用,也不要 commit。
+- `KeywordExpander.expand()` creates up to three movie-context query variants in the query's language. For supported languages, the movie-related terms are localized; for other languages, at least one query preserves the original wording.
+- A search round can return multiple candidate sites. Candidate URLs are normalized before deduplication so fragments and common tracking parameters do not create duplicate entries.
+- `SubLinkCrawler` prioritizes links in the main article/content area and excludes navigation-like areas and unsuitable URLs such as non-HTML assets, login/policy/pagination pages, and generic search/tag pages where applicable.
+- Website tree construction and page prefetching use parallel workers. The current implementation uses 12-thread pools and an approximately 8-second waiting limit for the relevant parallel stages. A slow subpage should not cause the entire search to fail; a root-only tree can be retained.
+- The crawler is bounded to a root page and at most five selected subpages per website.
+- Page content is cached to avoid repeatedly downloading the same URL during one search workflow. Failed URL requests are temporarily remembered to avoid immediate repeated failures. Tavily query results are also cached by the adapter.
+- Jsoup parses static HTML and does not execute client-side JavaScript. When the extracted page text is unavailable or shorter than the configured threshold, the system can fall back to the Tavily-provided snippet. A snippet contains less information than a fully extracted page and may affect scoring.
 
-### 內文長度偏差(Member A,W12)
+Tavily plan quotas and API credit costs can change. Do not treat the number of query variants as a fixed number of API credits: the second round is conditional, and cached results may avoid an external request. Refer to Tavily's current dashboard and pricing documentation for live quota details.
 
-長網頁的關鍵字次數天生較多,proposal §5.4 也提到這點。已改用 log2(1 + 次數) 讓次數的效果遞減(見計分公式)。
+## 3. Keyword Matching and Scoring
 
-### 動態載入的網頁(Member B)
+### 3.1 Page score
 
-Jsoup 不會執行 JavaScript,完全靠前端渲染的網站抓不到內文。這類網頁會以低分呈現,報告時可列為系統限制。
+For a page `p`, its keyword score is calculated with logarithmic frequency weighting:
 
-### AI 重新排序的穩定性(Member C)
+```text
+PageScore(p) = Σ [ W(k) × log2(1 + Count(k, p)) ]
+```
 
-Cohere 的模型會更新,同一組網站在不同時間的相關度可能略有不同。報告比較「有沒有 AI 重新排序」時,兩種排名要用同一次搜尋的結果(每筆結果都顯示原本的關鍵字名次)。
+where:
+
+- `k` is a scoring keyword;
+- `W(k)` is the keyword weight;
+- `Count(k, p)` is the number of valid occurrences of the keyword in the page text.
+
+The logarithm reduces the effect of repeated occurrences. For example, a long tag or navigation page should not dominate a more useful article merely because it repeats the same keyword many times.
+
+The matching implementation uses whole-word boundaries for space-separated terms and supports Chinese text, where word boundaries cannot be inferred from spaces in the same way. Matching is performed against extracted page text rather than counting occurrences inside raw HTML tags.
+
+### 3.2 Website tree score
+
+The score of each node is calculated in post-order:
+
+```text
+NodeScore(node) = PageScore(node)
+                + 0.5 × Σ min(NodeScore(child), PageScore(node))
+```
+
+Each child contribution is discounted by `0.5` and capped at the parent page's own score. The cap prevents a large collection of child pages from overwhelming a weak root page.
+
+The website score is:
+
+```text
+WebsiteScore(tree) = NodeScore(root) × TitleFactor(root)
+```
+
+`TitleFactor` is `3` when the root title contains configured film-related terms (for example, movie, film, movie review, or documentary terms); otherwise it is `1`.
+
+### 3.3 Score breakdown
+
+The displayed keyword breakdown must sum to the displayed website score. It therefore reflects:
+
+1. logarithmic keyword contributions;
+2. each descendant's depth discount;
+3. the child-score cap, applied proportionally to the affected child breakdown; and
+4. the root title factor.
+
+Do not calculate the title factor a second time in the presentation layer. It is already included in the website score and its breakdown.
+
+### 3.4 Filtering
+
+After the two-round results are merged and ranked, the service applies the current filtering stages, including:
+
+- `keepTreesMentioning`: retain trees containing relevant scoring terms;
+- `dropRepeatedTitlesOnSameSite`: remove repeated titles from the same site;
+- `dropSameArticleOnSiblingSites`: remove duplicated articles surfaced by sibling sites;
+- `dropOtherKindsOfWork`: remove results that appear to concern another medium, such as a stage play, song, or novel;
+- `keepTreesAboutFilms`: retain trees meeting the film-related content criterion; and
+- `dropUnscoredTrees`: remove trees with no usable score.
+
+The filtering sequence is part of the final ranking pipeline; a page retrieved by Tavily is not automatically guaranteed to appear in the final results.
+
+## 4. TF-IDF Related-Term Discovery
+
+After the first round, `KeywordExpander.deriveKeywords()` examines the root pages of up to five top-ranked websites and discovers up to three related terms using TF-IDF.
+
+For a term `t` in document `d`:
+
+```text
+TF(t,d)  = 1 + ln(f(t,d))
+IDF(t)   = ln[(N + 1) / (DF(t) + 1)] + 1
+TF-IDF(t,d) = TF(t,d) × IDF(t)
+```
+
+where:
+
+- `f(t,d)` is the frequency of term `t` in document `d`;
+- `N` is the number of usable retrieved documents; and
+- `DF(t)` is the number of documents containing term `t`.
+
+Stopwords, original query terms, and terms derived from website host names are excluded. The implementation also applies language-specific candidate rules. For Chinese, it evaluates two-to-four-character candidates and requires a candidate to occur on at least two pages; it does not rely on a full Chinese word-segmentation dictionary.
+
+The derived terms are used to form second-round search queries, not as additional scoring keywords. If no new terms are found, the second round is skipped. The frontend displays the discovered terms in the Related Keywords area when terms are available.
+
+TF-IDF measures term frequency and document distribution; it is not a full semantic-understanding model. A term can be statistically prominent on retrieved pages without being conceptually close to the user's original intent. Topic drift remains a limitation.
+
+## 5. AI Reranking (Cohere Rerank)
+
+Cohere reranking is an optional internal stage of MovieFinder. It is distinct from the external ChatGPT, Claude, and Gemini search comparison in the evaluation dataset.
+
+When `COHERE_API_KEY` is configured, `AiReranker` sends up to the top 15 keyword-ranked candidates to the Cohere Rerank API. The current code uses the model identifier `rerank-v5.0-fast`. Each candidate document includes its title, URL, Tavily summary, and extracted page text (truncated to the configured maximum of approximately 800 characters). The reranking query is framed as a movie-related search intent rather than simply passing the raw topic word.
+
+The reranker returns relevance scores and a new order for the submitted candidates. The original keyword score and keyword rank are retained and displayed separately; AI reranking does not rewrite the keyword score breakdown. Candidates outside the submitted top-15 set retain their keyword-based relative order after the reranked group.
+
+If `COHERE_API_KEY` is absent, or the Cohere request fails, the service falls back to the keyword-based ranking so the search can still return results. Whether the deployed instance actually has the key configured depends on the deployment environment and must not be assumed from the source code alone.
+
+Cohere's models, trial limits, pricing, and rate limits can change. Check the current Cohere dashboard rather than relying on a fixed quota figure in project documentation.
+
+## 6. Top Match Card (Optional TMDB Integration)
+
+The system attempts to identify a specific movie when the leading results satisfy the configured title-prefix matching rules. This is stricter than merely checking whether a result title contains the query; generic lists such as “Movies about Friendship” should not automatically be treated as a single movie match.
+
+When `TMDB_API_KEY` is configured:
+
+1. The service derives a candidate movie title from the leading result and/or query.
+2. It searches TMDB, preferring an exact title match before accepting a less strict match under the implementation's rules.
+3. It retrieves the movie poster and Taiwan (`TW`) watch-provider data when available.
+4. The card links to the TMDB watch-provider page when regional providers are available.
+
+If TMDB is not configured, the movie cannot be identified, or the request fails, the card falls back to the leading result's Open Graph image when available and a YouTube search link. A generic movie icon is used when no usable image exists. Regional streaming availability may be incomplete.
+
+The About page must retain the TMDB attribution required by the service: “This product uses the TMDB API but is not endorsed or certified by TMDB.”
+
+## 7. Important Implementation Contracts
+
+1. **Per-request keyword state:** `SearchService` is a Spring singleton. The `KeywordList` for a search must remain local to that search rather than being stored in a mutable shared field.
+2. **Failure isolation:** one failed subpage should not fail the whole search. A failed site may be skipped or retained with limited content according to the service's fallback logic. A search-provider-level failure may raise `SearchUnavailableException`.
+3. **Breakdown consistency:** the displayed keyword breakdown must add up to the displayed score, including child caps and the title factor.
+4. **Search result order:** preserve provider order where comparison logic depends on original Tavily ranking; use insertion-order-preserving collections when merging.
+5. **Keyword weights:** user-supplied terms must retain the highest scoring priority; derived terms must not be added to the scoring keyword list.
+6. **Sorting:** `Ranker` implements the project's QuickSort requirement rather than replacing it with a library sort.
+7. **Testability:** page creation and external service access should remain replaceable in tests so tests do not require live web requests.
+
+## 8. Evaluation and Known Limitations
+
+The evaluation uses Precision@5 to measure the proportion of relevant results among the first five results. The current MovieFinder-versus-Tavily comparison contains eight fixed English queries and two additional Chinese cases. The reported averages must distinguish the eight-query primary set from the ten-query combined set.
+
+The LLM comparison uses ChatGPT, Claude, and Gemini over the eight fixed English queries. Its candidate list and strict review records are stored in `eval/llm_results.csv` and `eval/relevance_result/url_relevance_strict_review.csv` after those files are merged into the main branch.
+
+The current judgments were completed by one evaluator. Some URLs could not be fully opened because of access restrictions, SSL/DNS failures, or redirects. Where applicable, the review record identifies whether the judgment was based on the page body, the search-index title/summary/list content, or the redirected destination, together with a confidence rating. This is not equivalent to two independent raters or third-party adjudication.
+
+Other known limitations include:
+
+- **Retrieval coverage:** MovieFinder can only rank pages retrieved by Tavily. Reranking cannot recover a relevant page that was never retrieved.
+- **TF-IDF topic drift:** prominent terms on the top pages can be names or film-specific vocabulary rather than broader related concepts.
+- **Chinese term extraction:** dictionary-free two-to-four-character candidates can include fragments or proper names.
+- **Static HTML extraction:** Jsoup does not execute JavaScript, and snippet fallback provides less information than the full page.
+- **Finite crawl budget:** limiting crawl depth and the number of child pages keeps latency practical but can miss deeper content.
+- **External services:** Tavily, Cohere, and TMDB availability, quotas, response times, and data coverage may affect results.
+- **Evaluation scope:** the current evaluation does not isolate the effect of TF-IDF expansion with a controlled on/off experiment. It therefore cannot attribute a measured Precision@5 difference specifically to query expansion.
+- **Single-rater judgments:** relevance labels may include evaluator subjectivity.
+- **Ambiguous queries:** short terms such as “AI”, person names, and place names can have multiple interpretations.
+
+## 9. Proposal-to-Implementation Notes
+
+| Area | Current implementation |
+|---|---|
+| Search provider | Tavily Search API; `GoogleQuery` remains a legacy class name |
+| Query expansion | Language-aware movie-context expansion plus conditional TF-IDF related-term discovery |
+| Search rounds | At most two; the second round runs only when new related terms are found |
+| Scoring | Logarithmic keyword count, post-order website-tree score, child contribution cap, root-title factor |
+| Matching | Whole-word matching for space-separated terms with Chinese text support |
+| Sorting | Project QuickSort implementation |
+| Reranking | Optional Cohere Rerank over the top 15 keyword-ranked candidates, with keyword fallback |
+| Movie card | Optional TMDB poster and regional watch-provider integration |
+| Evaluation | Precision@5; eight English core queries plus two supplementary Chinese cases for the Tavily comparison; external LLM comparison across the eight English queries |
